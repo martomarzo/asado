@@ -4,6 +4,9 @@ What changed for people using the Asado calculator, newest first.
 
 ## 2026-12-23
 
+- New people you name are saved to "Mis personas" automatically, with whether they eat
+  meat, so next time you just pick them.
+
 - **Start with how many you are.** Tap a number and everyone is created at once, with the
   kilos of meat to buy right there. Fill in the names whenever you want; until then they
   are "Persona 1", "Persona 2"… and already count for the split.

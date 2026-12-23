@@ -172,6 +172,7 @@
       const wasOffline = wait > 0;
       wait = 0;
       if (wasOffline) pushOthers();
+      waiting.forEach((id) => autoSave(id));
       if (d === doc) status('saved', 'Guardado');
       return true;
     } catch (e) {
@@ -495,10 +496,9 @@
     p.nombre = fullName(r);
     p.comeCarne = !!r.come_carne;     // copied once; later changes here stay here
   }
-  // Only a full, unambiguous name links to a saved person.
+  // Call only when the name was edited. A full, unambiguous name links to a saved person.
   function rename(p, value) {
     const v = value.trim();
-    const before = p.nombre;
     if (!v) {
       if (!L.isUnnamed(p) || !p.nombre) p.nombre = L.newPersona(doc.state.personas).nombre;
       p.personId = null;
@@ -507,7 +507,6 @@
     p.nombre = v;
     const linked = roster.find((r) => r.id === p.personId);
     if (linked && fullName(linked) === v) return;
-    if (p.personId && before === v) return;
     p.personId = null;
     const same = roster.filter((r) => fullName(r).toLowerCase() === v.toLowerCase());
     if (same.length === 1 && !doc.state.personas.some((x) => x.personId === same[0].id)) linkTo(p, same[0]);
@@ -539,7 +538,7 @@
   }
   function pickNew() {
     const name = $('picker-q').value;
-    if (name.trim()) place((p) => rename(p, name));
+    if (name.trim()) place((p) => nameAndSave(p, name));
   }
 
   // ---- Saved people ----
@@ -569,6 +568,45 @@
     roster.sort((a, b) => fullName(a).localeCompare(fullName(b), 'es'));
     renderRoster();
     return r;
+  }
+  // Newly named people are saved to "Mis personas" on their own. For the rest of the
+  // visit the saved entry follows them, so fixing a typo or marking "Sin carne" right
+  // after doesn't leave a wrong or duplicate entry behind.
+  const autoSaved = new Set();      // roster ids created this way
+  const waiting = new Set();        // participant ids to retry when the connection is back
+  const savingNow = new Set();
+  async function autoSave(id) {
+    const p = doc && persona(id);
+    if (mode === 'local' || !p || p.personId || L.isUnnamed(p) || savingNow.has(id)) return;
+    const name = p.nombre;
+    if (roster.some((r) => fullName(r).toLowerCase() === name.trim().toLowerCase())) return;   // namesake already saved
+    savingNow.add(id);
+    try {
+      const r = await addToRoster(name, p.comeCarne);
+      autoSaved.add(r.id);
+      waiting.delete(id);
+      const now = doc && persona(id);
+      if (now && !now.personId) {
+        now.personId = r.id;
+        changed();
+        follow(now);                // edited while it was being saved
+      }
+    } catch (e) { waiting.add(id); } finally { savingNow.delete(id); }
+  }
+  function follow(p) {
+    const r = autoSaved.has(p.personId) && roster.find((x) => x.id === p.personId);
+    if (!r || L.isUnnamed(p)) return;
+    const next = { ...names(p.nombre), come_carne: p.comeCarne };
+    if (fullName(next) !== fullName(r) || next.come_carne !== r.come_carne) editRoster(r.id, next);
+  }
+  // Applies a name typed by the user and keeps "Mis personas" in step.
+  function nameAndSave(p, value) {
+    const entry = p.personId;
+    const v = value.trim();
+    const known = roster.some((r) => r.id !== entry && fullName(r).toLowerCase() === v.toLowerCase());
+    if (v && !known && autoSaved.has(entry)) { p.nombre = v; follow(p); return; }
+    rename(p, value);
+    autoSave(p.id);
   }
   async function editRoster(id, change) {
     const r = roster.find((x) => x.id === id);
@@ -675,7 +713,7 @@
     'count-step': (d) => count(doc.state.personas.length + Number(d.n)),
     veg: (d) => { if (L.shiftNoMeat(doc.state, Number(d.n))) { changed(); render(); } },
     grams: (d) => grams(Number(d.n)),
-    meat: (d) => { const p = persona(d.id); p.comeCarne = !p.comeCarne; changed(); render(); },
+    meat: (d) => { const p = persona(d.id); p.comeCarne = !p.comeCarne; follow(p); changed(); render(); },
     'meat-for-all': () => { doc.state.gastos.forEach((g) => { g.esCarne = false; }); changed(); render(); },
 
     'persona-edit': (d) => {
@@ -687,7 +725,7 @@
       $('p-carne').checked = p.comeCarne;
       $('p-host').checked = !!p.soyYo;
       $('p-save').checked = false;
-      $('p-save-row').hidden = mode === 'local' || !!p.personId;
+      $('p-save-row').hidden = mode === 'local' || !!p.personId || L.isUnnamed(p);   // new names are saved anyway
       open('d-persona');
     },
     'persona-delete': async () => {
@@ -820,7 +858,7 @@
     name: (d, el) => {
       const p = persona(d.id);
       if (!p) return;
-      rename(p, el.value);
+      nameAndSave(p, el.value);
       changed(); render();
     },
     grams: (d, el) => grams(parseInt(el.value, 10)),
@@ -870,13 +908,16 @@
       const p = persona(editing);
       close('d-persona');
       if (!p) return;
-      const wasLinked = p.personId;
-      rename(p, $('p-name').value);
+      const wasLinked = p.personId, typed = $('p-name').value;
+      const renamed = typed.trim() !== (L.isUnnamed(p) ? '' : p.nombre);
+      if (renamed && autoSaved.has(wasLinked)) nameAndSave(p, typed); else if (renamed) rename(p, typed);
       // A link made just now brings the saved preference; otherwise the box decides.
       if (!p.personId || p.personId === wasLinked) p.comeCarne = $('p-carne').checked;
       if ($('p-host').checked) setHost(p.id); else p.soyYo = false;
+      follow(p);
       changed(); render();
-      if ($('p-save').checked && !p.personId && !L.isUnnamed(p)) {
+      if (renamed) autoSave(p.id);
+      else if ($('p-save').checked && !p.personId && !L.isUnnamed(p)) {
         const id = p.id;
         try {
           const r = await addToRoster(p.nombre, p.comeCarne);
