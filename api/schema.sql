@@ -44,5 +44,12 @@ create table if not exists asado_participants (
   position    integer not null default 0
 );
 
+-- 2026-12: per-asado grams of meat per person, save versions (so two devices can't
+-- overwrite each other), amounts actually settled, and who the host is.
+alter table asados add column if not exists grams integer not null default 400;
+alter table asados add column if not exists version integer not null default 0;
+alter table asado_participants add column if not exists paid_amount numeric(12,2);  -- null = only `pagado` is known (older rows)
+alter table asado_participants add column if not exists is_host boolean not null default false;
+
 create index if not exists idx_expenses_asado on expenses(asado_id);
 create index if not exists idx_participants_asado on asado_participants(asado_id);

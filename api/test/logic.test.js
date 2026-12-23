@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const L = createRequire(import.meta.url)('../../web/logic.js');
+
+const person = (id, o = {}) => ({ id, personId: null, nombre: id, comeCarne: true, saldado: 0, soyYo: false, ...o });
+const spend = (id, precio, o = {}) => ({ id, nombre: id, precio, esCarne: false, paidBy: '', ...o });
+
+test('prices are read the way Argentines type them', () => {
+  for (const [typed, value] of [['45.000', 45000], ['45000', 45000], ['$ 1.234.567,5', 1234567.5], ['45,50', 45.5],
+    ['45.5', 45.5], ['1.500', 1500], ['', ''], ['0', 0]]) assert.equal(L.parsePrice(typed), value, typed);
+  for (const bad of ['abc', '-5', '4.50.0', '1,2,3', '1e5', '99999999999']) assert.equal(L.parsePrice(bad), null, bad);
+  for (const n of [45000, 45.5, 1234567.05, 7]) assert.equal(L.parsePrice(L.priceInput(n)), n);
+});
+
+test('only meat-eaters pay for meat, rounding up', () => {
+  const s = L.split({ personas: [person('a'), person('b'), person('c', { comeCarne: false })], gastos: [spend('x', 100), spend('m', 101, { esCarne: true })] });
+  assert.equal(s.people.a.share, 34 + 51);
+  assert.equal(s.people.c.share, 34);
+  assert.equal(s.falta, 85 + 85 + 34);
+  assert.equal(s.sobra, 204 - 201);
+});
+
+test('someone who paid stays credited for that amount only', () => {
+  const st = { personas: [person('a', { saldado: 1000 }), person('b', { saldado: 1000 })], gastos: [spend('x', 2000)] };
+  assert.equal(L.split(st).listo, true);
+  st.gastos.push(spend('y', 20000));
+  const s = L.split(st);
+  assert.equal(s.listo, false);
+  assert.equal(s.falta, 20000);
+  assert.equal(s.cobrado, 2000);
+});
+
+test('meat nobody eats is reported instead of vanishing', () => {
+  const s = L.split({ personas: [person('a', { comeCarne: false })], gastos: [spend('m', 30000, { esCarne: true })] });
+  assert.equal(s.carneSinDueno, 30000);
+  assert.equal(s.listo, false);
+});
+
+test('the host is never asked to pay themselves', () => {
+  const s = L.split({ personas: [person('yo', { soyYo: true }), person('b')], gastos: [spend('x', 1000)] });
+  assert.equal(s.falta, 500);
+  assert.equal(s.nFalta, 1);
+  assert.equal(s.people.yo.put, 1000);
+});
+
+test('money fronted by a guest is given back', () => {
+  const s = L.split({ personas: [person('a'), person('b')], gastos: [spend('x', 1000, { paidBy: 'a' })] });
+  assert.equal(s.people.a.balance, -500);
+  assert.equal(s.devolver, 500);
+});
+
+test('old "paid" marks become the amount due then', () => {
+  const st = L.upgradePayments({ personas: [person('a', { pagado: true, saldado: null }), person('b', { pagado: false, saldado: null })], gastos: [spend('x', 1000)] });
+  assert.equal(st.personas[0].saldado, 500);
+  assert.equal(st.personas[1].saldado, 0);
+});
+
+test('the counter creates people and never removes anyone who matters', () => {
+  const st = { personas: [], gastos: [] };
+  assert.equal(L.setCount(st, 12), 0);
+  assert.equal(st.personas.length, 12);
+  assert.equal(new Set(st.personas.map((p) => p.id)).size, 12);
+  assert.equal(L.kilos(st, 400), 4.8);
+  st.personas[11].nombre = 'Ana';
+  st.personas[10].saldado = 5;
+  st.gastos.push(spend('x', 1, { paidBy: st.personas[9].id }));
+  assert.equal(L.setCount(st, 2), 1);
+  assert.deepEqual(st.personas.map((p) => p.nombre), ['Persona 10', 'Persona 11', 'Ana']);
+  L.setCount(st, 4);
+  assert.equal(st.personas[3].nombre, 'Persona 1');
+  L.shiftNoMeat(st, 1);
+  assert.equal(st.personas[3].comeCarne, false);
+});
+
+test('two devices: both sets of changes survive', () => {
+  const doc = (personas, gastos = [], meta = { name: 'A', grams: 400 }) => ({ personas, gastos, meta });
+  const base = doc([person('a'), person('b'), person('c')], [spend('x', 10, { paidBy: 'b' })]);
+  const mine = doc([person('a', { nombre: 'Ana' }), person('b'), person('d')], [spend('x', 10, { paidBy: 'b' })], { name: 'A', grams: 500 });
+  const theirs = doc([person('a', { saldado: 9 }), person('c'), person('e')], [spend('x', 20, { paidBy: '' })], { name: 'B', grams: 400 });
+  const m = L.merge(base, mine, theirs);
+  assert.deepEqual(m.personas.map((p) => p.id), ['a', 'e', 'd']);   // b deleted there, c deleted here
+  assert.equal(m.personas[0].nombre, 'Ana');
+  assert.equal(m.personas[0].saldado, 9);
+  assert.equal(m.gastos[0].precio, 20);
+  assert.deepEqual(m.meta, { name: 'B', grams: 500 });
+  const edited = L.merge(base, doc([person('a'), person('b', { nombre: 'Beto' }), person('c')]), doc([person('a'), person('c')]));
+  assert.ok(edited.personas.some((p) => p.nombre === 'Beto'), 'an edited person is not lost to a deletion');
+});
+
+test('merging keeps placeholder names apart and one host', () => {
+  const base = { personas: [], gastos: [], meta: {} };
+  const m = L.merge(base, { ...base, personas: [person('a', { nombre: 'Persona 1', soyYo: true })] }, { ...base, personas: [person('b', { nombre: 'Persona 1', soyYo: true })] });
+  assert.equal(new Set(m.personas.map((p) => p.nombre)).size, 2);
+  assert.equal(m.personas.filter((p) => p.soyYo).length, 1);
+});
+
+test('text is escaped for every HTML context used', () => {
+  assert.equal(/[<>"'`]/.test(L.esc(`<img src=x onerror="a('b')">\``)), false);
+});

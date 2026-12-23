@@ -20,49 +20,29 @@ and keeps a **persistent people roster** to recall for future events.
 1. Store multiple asados (events) server-side, not in localStorage.
 2. Persistent people roster — reuse the same people across asados.
 3. Portable: open the app from anywhere on the LAN/VPN and see the same data.
-4. Single user (just the owner). LAN/VPN only — no public exposure.
+4. Single user (just the owner). Tailscale only for now, ready to be made public.
 
 ## Architecture (decided)
 
 | Piece | Decision |
 |---|---|
-| Frontend | Single HTML file (`web/index.html`), vanilla JS. Talks to the API via `fetch`, with a localStorage fallback when no API is configured. |
+| Frontend | Plain HTML/CSS/JS in `web/`, no build step. Talks to the API on the same address. |
 | Backend | Tiny Node + Express API (`api/`). |
 | Backend hosting | **Docker container on the existing Docker VM** (the one running Karakeep etc.) — no new LXC. |
 | Database | New `asado` database on the **existing Postgres LXC** (reuse it; don't spin up a new DB). |
-| Access | LAN / VPN (Tailscale) only. Bind the published port to the VM's LAN/tailnet IP. |
-| Auth | Single shared bearer token (`API_TOKEN`). |
+| Access | Tailscale only for now; built so it can be made public (see Security model). |
+| Auth | One password per device sign-in, session cookie; bearer `API_TOKEN` for scripts. |
 
 Reference environment: `containers` box is Debian 13 / Node 22 — the Docker image
 uses `node:22-alpine`.
 
-## Folder structure
-
-```
-asado-calculator/
-├── plan.md            ← this file
-├── api/               ← Node + Express backend
-│   ├── server.js          API (people + asados CRUD, bearer auth, txn save)
-│   ├── schema.sql         tables: people, asados, expenses, asado_participants
-│   ├── migrate.js         `npm run migrate` applies schema.sql
-│   ├── package.json
-│   ├── Dockerfile         node:22-alpine
-│   ├── docker-compose.yml builds + runs on the Docker VM
-│   ├── .dockerignore
-│   ├── .env.example       copy to .env and fill in
-│   ├── asado-api.service  (alt: systemd, if NOT using Docker)
-│   └── README.md          endpoint reference + non-Docker runbook
-└── web/
-    └── index.html      ← the app (frontend)
-```
-
 ## Data model
 
 - **people**: `id` (client text id), `name`, `come_carne`
-- **asados**: `id`, `name`, `event_date`, timestamps
-- **expenses**: `id`, `asado_id`→asados, `description`, `price`, `es_carne`, `position`
+- **asados**: `id`, `name`, `event_date`, `grams`, `version`, timestamps
+- **expenses**: `id`, `asado_id`→asados, `description`, `price`, `es_carne`, `paid_by`, `position`
 - **asado_participants**: `id`, `asado_id`→asados, `person_id`→people (nullable, the
-  roster link), `name`, `come_carne`, `pagado`, `position`
+  roster link), `name`, `come_carne`, `pagado`, `paid_amount`, `is_host`, `position`
 
 Primary keys are **client-supplied text ids** (frontend already generates them), so
 "save the whole asado" stays simple and stable.
@@ -73,112 +53,57 @@ Primary keys are **client-supplied text ids** (frontend already generates them),
 - People: `GET/POST /api/people`, `PUT/DELETE /api/people/:id`
 - Asados: `GET/POST /api/asados`, `GET/PUT/DELETE /api/asados/:id`
 - `PUT /api/asados/:id` does a **full transactional replace** of that asado's
-  expenses + participants — mirrors the frontend's whole-state save.
-- All `/api/*` except health require `Authorization: Bearer <API_TOKEN>`.
+  expenses + participants, and refuses (409) if the caller's `version` is stale.
+- Sign-in: `GET /api/session`, `POST /api/login`, `POST /api/logout`.
 
-## Status
+## Frontend
 
-- [x] Backend code (server, schema, migration)
-- [x] Docker packaging (Dockerfile, compose, .dockerignore)
-- [x] Deploy runbook (`api/README.md`)
-- [x] Project split into its own folder
-- [x] **Frontend rework** — settings, asado selector, debounced server save,
-      roster recall + datalist, one-time localStorage migration (see below)
-- [x] git repo for this folder (pushed to GitHub: `martomarzo/asado`)
-- [x] **Created `asado` DB + role on the Postgres LXC** (`postgresql`, PG17). No
-      `pg_hba` edit needed — the existing `host all all 0.0.0.0/0 md5` catch-all
-      already permits it (auth auto-upgrades to SCRAM).
-- [x] **Deployed the API container on the Docker VM** (`docker`, `containers/asado`).
-      Bound to `0.0.0.0:8787`, `restart: unless-stopped`, tables migrated.
-- [x] Confirmed `/api/health` + authed `/api/people` reachable over LAN and Tailscale
-- [x] **Frontend served by the API itself** (same origin) with auto-injected token,
-      so a shared URL connects with zero setup — see below.
+Plain files, no build step: `index.html`, `styles.css` (three themes, only colours
+differ), `theme.js` (applies the theme before first paint), `logic.js` (pure rules, tested
+in `api/test`), `app.js` (screen, storage, syncing).
 
-## Frontend rework — DONE
+- **Flow:** Gente → Gastos → Cobrar. Gente starts with the headcount, which creates
+  "Persona 1…N"; names come later. Unnamed people count for the meat and the split.
+- **Saving:** every change goes to localStorage, then to the server with the version it
+  started from. If another device saved first, the server answers 409 and the client
+  merges both sets of changes. Unsent changes are retried, also after a reload.
+- **Payments:** each person stores the amount settled (`paid_amount`), so a later gasto
+  shows the difference. "Soy yo" (`is_host`) marks the organizer, who fronted every
+  gasto without a payer.
+- **Themes:** Brasas (default), Mantel, Malbec; chosen in Ajustes, kept per device.
+- Opened as a local file, the app works without a server in that browser.
 
-All built into `web/index.html` (still a single vanilla-JS file):
+## Live deployment
 
-1. **Settings** ✅ — gear (⚙️) opens "Ajustes": grams of meat per person, roster
-   management, import, "Vaciar este asado", and a collapsed "Conexión" section to set
-   API base URL + token (saved in localStorage under `asado-api-config`), with a
-   "Probar conexión" test and a "Modo offline" button. Unset → offline localStorage mode.
-2. **Asado selector** ✅ — toolbar `<select>` to pick an asado, plus ＋ new / ✎ edit
-   (name, date, and "Borrar asado"). The date uses a built-in dd/mm/aaaa,
-   Monday-first calendar (native date inputs follow the browser locale). Loads `GET /api/asados/:id`; remembers the last one.
-3. **Save** ✅ — `save()` writes a localStorage cache immediately, then debounces
-   (700ms) a `PUT /api/asados/:id` of the whole state. A status dot shows
-   saving/saved/error; on error it falls back to the local cache.
-4. **Roster recall** ✅ — participant name inputs autocomplete from `GET /api/people`
-   via a `<datalist>`; an exact name match links `person_id` and copies `come_carne`
-   (● marks linked rows). Saved people are managed in Ajustes (online only).
-5. **Migration** ✅ — Settings → "Importar datos locales" creates a new "Importado"
-   asado from the old localStorage data (non-destructive).
+Addresses, host names and paths are deliberately not in this public repo. They are in
+`server-notes.local` on the owner's computer (ignored by git).
 
-Preserved: round-up math, paid-row styling, Enter-to-add, accessibility
-(aria labels / pressed states).
-
-## UX flow (2026-10-05 redesign)
-
-The app follows how an asado actually goes: **create the asado → 1 · Gente →
-2 · Gastos → 3 · Cobrar**. Keep new UI aligned with this order.
-
-- The three steps are numbered tabs (a fixed bottom bar on phones), each with a live
-  status line ("4 personas", "$68.000", "falta $20.750").
-- Each step has its own summary tiles instead of one always-visible Resumen:
-  Gente → personas / comen carne / kg to buy; Gastos → total / carne / share per
-  person; Cobrar → falta cobrar / cobrado / a devolver.
-- Creating an asado lands on Gente with the people picker open. Loading an asado
-  jumps to the step that needs attention (no people → Gente, no gastos → Gastos).
-- "Siguiente →" buttons under Gente and Gastos move to the next step.
-- Cobrar separates money owed to you ("Cobrar", "te debe") from money you owe back
-  to people who fronted more than their share ("Devolver", "le devolvés").
-- Phones: lists are read-only cards; tap a card to edit it in a modal. The new-gasto
-  modal has "+ Otro" for entering several expenses in a row.
-
-## Live deployment (as built)
-
-| Piece | Value |
-|---|---|
-| Postgres LXC | `postgresql` — LAN `192.168.0.98`, tailnet `100.85.111.8`, PG 17 |
-| DB / role | `asado` / `asado` (password in the VM's `api/.env`) |
-| Docker VM | `docker` — LAN `192.168.0.105`, tailnet `100.114.36.91` |
-| App dir | `/root/containers/asado` (alongside `karakeep`) |
-| **App URL (LAN)** | `http://192.168.0.105:8787/` |
-| **App URL (Tailscale)** | `http://100.114.36.91:8787/` |
-
-`DATABASE_URL` points at the Postgres LAN IP (`192.168.0.98`); the API binds
-`0.0.0.0:8787` so it answers on both LAN and tailnet.
-
-**Shareable, zero-setup app.** The API container also serves `web/index.html`
-(volume-mounted at `/app/web`, read-only) at `/`, and exposes `/config.js` which
-injects `window.ASADO_CONFIG = { token }`. So opening the app URL above
-auto-connects to the server — no gear/token setup. Just send the URL to anyone on
-the LAN/VPN. Trade-off: `/config.js` exposes the shared token to anyone who can
-load the page; acceptable because access is LAN/VPN-only (same trust boundary).
-Editing `web/index.html` + refreshing is enough (no rebuild); a `server.js`
-change needs `docker compose up -d --build`.
-
-**Auto-deploy (CI/CD).** The repo is **public**, and the VM's app dir is a git
-checkout of `origin/main`. A systemd timer redeploys automatically — just push:
-
-- `deploy.sh` (repo root): `git fetch`; if `origin/main` moved, `git reset --hard`
-  to it, then rebuild the api container **only if `api/` changed** (web/ is served
-  live via the volume mount), and re-run `migrate` if `schema.sql` changed.
-- `deploy/asado-deploy.service` + `asado-deploy.timer` → installed to
-  `/etc/systemd/system/`, polling every minute (`OnUnitActiveSec=1min`).
-
-So **any push from any machine** lands on the server within ~1 min. No secrets,
-no inbound (GitHub can't reach the tailnet — this is pull-based). The untracked
-`api/.env` (DB URL, token, `TS_AUTHKEY`) is preserved across resets; a backup is
-at `/root/asado-env.bak` on the VM.
+- One Docker VM runs `api/docker-compose.yml`: a Tailscale sidecar that serves HTTPS on
+  the tailnet, and the API container, which also serves `web/`.
+- **Auto-deploy:** `deploy.sh` runs every minute from a systemd timer. When `origin/main`
+  moves it builds `api/Dockerfile.test` (the test suite) and deploys only if that passes.
+  A rewritten history is refused. An unfinished rebuild is retried.
+- The container applies `schema.sql` every time it starts.
 
 ```bash
-# watch / debug the auto-deploy on the VM:
-journalctl -u asado-deploy.service -n 50 --no-pager
-systemctl list-timers asado-deploy.timer
-# force a deploy now instead of waiting for the timer:
-systemctl start asado-deploy.service
+journalctl -u asado-deploy.service -n 50 --no-pager   # what the last deploys did
+systemctl start asado-deploy.service                  # deploy now
 ```
+
+## Security model
+
+- Sign in once per device with `APP_PASSWORD` (or `API_TOKEN` when it isn't set). The
+  session is a signed, HttpOnly, SameSite=Strict cookie that lasts 180 days. Changing
+  either secret signs every device out.
+- Nothing served before signing in contains data or secrets. No CORS, cross-site writes
+  are refused, and a strict Content-Security-Policy allows no inline scripts or styles.
+- 10 wrong passwords per address (100 overall) pause sign-in for 15 minutes.
+- `api/validate.js` checks all input. Errors sent to the browser carry no details.
+
+**Before making the app public:** change `API_TOKEN` (older versions showed it to anyone
+who could open the page), set a long `APP_PASSWORD`, limit the database's `pg_hba.conf`
+to the Docker VM, and make this repo private or accept that its history lists the old
+internal addresses.
 
 ## Deploy (reference runbook)
 
@@ -199,9 +124,8 @@ Allow the Docker VM to connect (adjust subnet):
 # get the code onto the VM (git clone or rsync this folder), then:
 cd asado-calculator/api
 cp .env.example .env
-nano .env            # DATABASE_URL → PG LXC IP; API_TOKEN → openssl rand -hex 32; HOST_IP → VM LAN/tailnet IP
+nano .env            # DATABASE_URL → PG LXC IP; API_TOKEN → openssl rand -hex 32; APP_PASSWORD; TS_AUTHKEY
 docker compose up -d --build
-docker compose exec asado-api npm run migrate   # create tables (first run only)
 docker compose logs -f asado-api
 ```
 
@@ -210,8 +134,3 @@ docker compose logs -f asado-api
 curl -s http://<DOCKER_VM_IP>:8787/api/health                 # {"ok":true}
 curl -s -H "Authorization: Bearer <TOKEN>" http://<DOCKER_VM_IP>:8787/api/people   # []
 ```
-
-## Open questions / to confirm
-- Postgres LXC IP + whether to create the DB myself (need access) or you will.
-- Docker VM IP / how you reach it (LAN IP vs Tailscale).
-- git repo for this folder? (recommended, standalone — not inside bullmg-admin)

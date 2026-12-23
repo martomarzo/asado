@@ -6,9 +6,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-COPY . .
+COPY --chown=node:node . .
 
 ENV PORT=8787
 EXPOSE 8787
 
-CMD ["node", "server.js"]
+# Nothing in here needs root.
+USER node
+
+# The schema file only adds what is missing, so it is safe on every start and the
+# new code never runs against old tables.
+CMD ["sh", "-c", "node migrate.js && exec node server.js"]

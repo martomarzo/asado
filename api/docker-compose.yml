@@ -3,12 +3,13 @@ services:
   # (https://asado.<tailnet>.ts.net) without using the host's tailscale node.
   # Copy this block per app, changing the hostname + state volume, to add more.
   ts-asado:
-    image: tailscale/tailscale:latest
+    image: tailscale/tailscale:v1.106.6
     container_name: ts-asado
     hostname: asado                       # -> device name "asado" -> asado.<tailnet>.ts.net
     restart: unless-stopped
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY}          # reusable auth key, set in .env
+      - TS_AUTH_ONCE=true                 # only use the key when not signed in yet
       - TS_HOSTNAME=asado
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=true                 # serve works in userspace; no tun device needed
@@ -22,6 +23,9 @@ services:
     container_name: asado-api
     restart: unless-stopped
     env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # Share the sidecar's network namespace, so `tailscale serve` reaches the API
     # at 127.0.0.1:8787 and HTTPS terminates on the asado tailnet node.
     network_mode: service:ts-asado

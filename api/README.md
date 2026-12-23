@@ -5,7 +5,8 @@ Stores a persistent **people roster** and multiple **asados** (events), each wit
 own expenses and participants. The pay-split math stays in the frontend.
 
 - Runtime: Node 18+ (the target LXC mirrors `containers`: Debian 13, Node 22)
-- Auth: one shared bearer token (`API_TOKEN`)
+- Auth: sign-in with `APP_PASSWORD` (session cookie), or bearer `API_TOKEN` for scripts
+- Tests: `npm test`
 - Network: LAN/VPN only (no public exposure)
 
 ## Endpoints
@@ -13,6 +14,9 @@ own expenses and participants. The pay-split math stays in the frontend.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | reachability check (no auth) |
+| GET | `/api/session` | whether this browser is signed in (no auth) |
+| POST | `/api/login` | `{password}`, sets the session cookie |
+| POST | `/api/logout` | ends the session |
 | GET | `/api/people` | list roster |
 | POST | `/api/people` | add/upsert a roster person `{id,name,come_carne}` |
 | PUT | `/api/people/:id` | update a roster person |
@@ -20,11 +24,10 @@ own expenses and participants. The pay-split math stays in the frontend.
 | GET | `/api/asados` | list asados |
 | POST | `/api/asados` | create asado `{id,name,event_date}` |
 | GET | `/api/asados/:id` | full asado (expenses + participants) |
-| PUT | `/api/asados/:id` | **full replace** of an asado (the frontend's save) |
+| PUT | `/api/asados/:id` | **full replace**; needs the `version` it started from, 409 + current contents if stale |
 | DELETE | `/api/asados/:id` | delete asado (cascades) |
 
-All `/api/*` calls except `/api/health` require:
-`Authorization: Bearer <API_TOKEN>`
+Everything else under `/api` needs the session cookie or `Authorization: Bearer <API_TOKEN>`.
 
 ---
 
@@ -47,9 +50,8 @@ Allow the Docker VM to connect (adjust subnet):
 # get this folder onto the VM (git clone or rsync), then:
 cd asado-calculator/api
 cp .env.example .env
-nano .env        # DATABASE_URL → PG LXC IP; API_TOKEN → openssl rand -hex 32; HOST_IP → VM LAN/tailnet IP
+nano .env        # DATABASE_URL → PG LXC IP; API_TOKEN → openssl rand -hex 32; APP_PASSWORD; TS_AUTHKEY
 docker compose up -d --build
-docker compose exec asado-api npm run migrate   # first run only — creates tables
 docker compose logs -f asado-api
 ```
 

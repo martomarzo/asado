@@ -2,6 +2,26 @@
 
 What changed for people using the Asado calculator, newest first.
 
+## 2026-12-23
+
+- **Start with how many you are.** Tap a number and everyone is created at once, with the
+  kilos of meat to buy right there. Fill in the names whenever you want; until then they
+  are "Persona 1", "Persona 2"… and already count for the split.
+- Say how many don't eat meat without choosing who, and change the grams per person next
+  to the kilos. Grams are now saved with each asado, so every device shows the same.
+- **New look, with three styles** in Ajustes: Brasas (the default), Mantel and Malbec.
+- **You now sign in with a password**, once per device. There is a "Cerrar sesión" button.
+- Your changes are no longer lost without signal, when closing the page quickly, or when
+  two phones edit the same asado: they are kept, retried and combined.
+- Fixed: an asado that failed to load could be overwritten with another one's contents.
+- Prices understand "45.000" and show what will be saved as you type.
+- If a gasto is added after someone paid, Cobrar asks for the difference instead of
+  showing them as paid. It also warns when there is meat but nobody eats it.
+- Mark yourself with "Soy yo" and you stop appearing as owing yourself.
+- Fixed: "sin carne" now sticks for saved people, a first name no longer links to someone
+  else, deleting a saved person no longer blocks saving, and importing keeps who paid.
+- The app no longer shows invented gastos when the server can't be reached.
+
 ## 2026-10-05
 
 - The app now follows the order of a real asado: **1 · Gente → 2 · Gastos → 3 · Cobrar**.
