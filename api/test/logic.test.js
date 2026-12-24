@@ -159,6 +159,11 @@ test('people brought along take free places and give them back', () => {
   assert.equal(L.split(s).nCarne, 11);
 });
 
+test('someone who joined is matched with likely saved people', () => {
+  for (const [name, saved] of [['Juancho', 'Juan Pérez'], ['jose', 'José Gómez'], ['Pérez', 'Juan Perez'], ['Caro', 'Carolina Díaz']]) assert.ok(L.alike(name, saved), name);
+  for (const [name, saved] of [['Leo', 'Juan Pérez'], ['', 'Juan'], ['Jo', 'José'], ['Persona 1', 'Juan']]) assert.equal(L.alike(name, saved), false, name);
+});
+
 test('asados are listed by date, closed ones apart at the end', () => {
   const a = (id, event_date, closed) => ({ id, event_date, closed });
   const list = [a('new', null), a('c1', '2026-01-10', true), a('feb', '2027-02-01', false), a('c2', '2026-05-10', true), a('jan', '2027-01-05', false), a('c0', null, true), a('old', null)];

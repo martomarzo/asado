@@ -189,7 +189,7 @@ button.row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent)
 .row small.no { color: var(--bad); font-weight: 700; font-size: 15px; }
 .plus { color: var(--accent); font-weight: 700; white-space: nowrap; }
 #p-note { margin: 10px 0 2px; }
-#p-invite .btn { margin-top: 8px; }
+#p-invite .btn, #p-link .btn { margin-top: 8px; }
 #invite-group { margin-top: 4px; padding-top: 0; border: 0; }
 #invite-group > h3 { margin-top: 24px; }
 

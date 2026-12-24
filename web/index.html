@@ -178,6 +178,7 @@
     <section id="p-invite" hidden></section>
     <label for="p-name">Nombre</label>
     <input type="text" id="p-name" maxlength="200" list="roster-names" autocomplete="off">
+    <div class="server-only" id="p-link"></div>
     <label class="check"><input type="checkbox" id="p-host"> Soy yo (el que organiza y cobra)</label>
     <label class="check" id="p-save-row"><input type="checkbox" id="p-save"> Guardar en mis personas</label>
     <div class="actions">
@@ -191,10 +192,10 @@
 <dialog id="d-picker" aria-labelledby="t-picker">
   <form data-submit="picker-enter">
     <h2 id="t-picker">Mis personas</h2>
-    <p class="hint">Tocá a alguien para ponerlo en el primer lugar sin nombre.</p>
+    <p class="hint" id="picker-hint"></p>
     <input type="text" id="picker-q" maxlength="120" placeholder="Buscar o escribir un nombre nuevo" aria-label="Buscar o escribir un nombre nuevo" autocomplete="off" data-input="picker">
     <div id="picker-list"></div>
-    <div class="actions"><button type="button" class="btn primary push" data-do="close">Listo</button></div>
+    <div class="actions"><button type="button" class="btn push" id="picker-close" data-do="close">Listo</button></div>
   </form>
 </dialog>
 

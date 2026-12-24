@@ -4,6 +4,10 @@ What changed for people using the Asado calculator, newest first.
 
 ## 2026-12-24
 
+- **Link anyone to a person you already saved.** In ⋯ next to a name, "Vincular con mis
+  personas" says who they are, for example when "Juancho" joined from the group link. They get
+  the saved name and number; if they already answered, what they said about carne stays.
+  It also works on closed asados.
 - **Someone can bring people you don't know.** In ⋯ next to a name, "Viene con alguien" sets
   how many (up to 10) and how many of them don't eat meat. They show as "+2", count for the
   headcount, the kilos and the split, and whoever brings them gets one bill for everybody.

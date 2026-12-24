@@ -532,14 +532,63 @@
 
   let editing = null;      // id of the person or expense in the open dialog
 
+  // "Mis personas" opens to fill places or, from someone's window, to say who they are.
+  let linking = null;      // participant id, in the second case
+  function openPicker(id) {
+    linking = id;
+    const p = id && persona(id);
+    $('t-picker').textContent = p ? '¿Quién es ' + label(p) + '?' : 'Mis personas';
+    $('picker-hint').textContent = p ? 'Queda con el nombre y el número que tenés guardados.' : 'Tocá a alguien para ponerlo en el primer lugar sin nombre.';
+    $('picker-close').textContent = p ? 'Cancelar' : 'Listo';
+    $('picker-close').classList.toggle('primary', !p);
+    $('picker-q').value = '';
+    renderPicker();
+    open('d-picker');
+  }
+  function renderPersonaLink() {
+    const p = persona(editing);
+    if (!p) return;
+    const r = p.personId && roster.find((x) => x.id === p.personId);
+    patch($('p-link'), p.personId
+      ? `<div class="head"><span>✓ En mis personas${r ? ': ' + esc(fullName(r)) : ''}</span><button type="button" class="minor" id="pl-change" data-do="link">Cambiar</button></div>`
+      : '<button type="button" class="btn wide" id="pl-link" data-do="link">Vincular con mis personas</button>');
+    $('p-save-row').hidden = mode === 'local' || !!p.personId || L.isUnnamed(p);   // new names are saved anyway
+  }
+  // The saved name, number and carne come along; if they already answered, their carne stays.
+  function linkPersona(r) {
+    const p = persona(linking);
+    close('d-picker');
+    if (!p || !r) return;
+    const meat = p.comeCarne;
+    linkTo(p, r);
+    if (p.rsvp) p.comeCarne = meat;
+    if (draft.meat === opened.meat) draft.meat = p.comeCarne;
+    opened.meat = p.comeCarne;
+    changed(); render();
+    $('t-persona').textContent = $('p-name').value = p.nombre;
+    $('p-save').checked = false;
+    paintPersona();
+    showPersonaExtras(p);
+  }
+  function showPersonaExtras(p) {
+    renderPersonaLink();
+    renderPersonaInvite();
+    if (!$('p-invite').hidden && !(invited() && invites.people[p.id])) loadInvites();
+  }
+
   function renderPicker() {
     const q = $('picker-q').value.trim(), find = q.toLowerCase();
-    const used = new Set(doc.state.personas.map((p) => p.personId).filter(Boolean));
+    const p = linking && persona(linking);
+    const used = new Set(doc.state.personas.map((x) => x.personId).filter(Boolean));
     const hits = roster.filter((r) => fullName(r).toLowerCase().includes(find));
+    if (p) {      // the likely ones first
+      const far = new Map(hits.map((r) => [r, used.has(r.id) || !L.alike(p.nombre, fullName(r))]));
+      hits.sort((a, b) => far.get(a) - far.get(b));
+    }
     const known = roster.some((r) => fullName(r).toLowerCase() === find);
     patch($('picker-list'), (q && !known ? `<button type="button" class="row" data-do="pick-new"><span class="grow">Agregar “${esc(q)}”</span><small>persona nueva</small></button>` : '')
       + hits.map((r) => `<button type="button" class="row" data-do="pick" data-id="${esc(r.id)}" ${used.has(r.id) ? 'disabled' : ''}>
-          <span class="grow">${esc(fullName(r))}</span><small>${used.has(r.id) ? 'ya está' : r.come_carne ? 'come carne' : 'sin carne'}</small></button>`).join('')
+          <span class="grow">${esc(fullName(r))}</span><small>${p && p.personId === r.id ? 'vinculado' : used.has(r.id) ? 'ya está' : r.come_carne ? 'come carne' : 'sin carne'}</small></button>`).join('')
       || '<p class="empty">Todavía no guardaste a nadie. Escribí un nombre para agregarlo.</p>');
   }
   // Fill the first unnamed place, or add one when everybody has a name.
@@ -553,9 +602,11 @@
     renderPicker();
     $('picker-q').focus();
   }
-  function pickNew() {
+  async function pickNew() {
     const name = $('picker-q').value;
-    if (name.trim()) place((p) => nameAndSave(p, name));
+    if (linking && name.trim()) {
+      try { linkPersona(await addToRoster(name, persona(linking).comeCarne)); } catch (e) { if (e.status !== 401) rosterFailed(); }
+    } else if (name.trim()) place((p) => nameAndSave(p, name));
   }
 
   // ---- Saved people ----
@@ -867,11 +918,10 @@
       opened = { ...draft };
       paintPersona();
       $('p-save').checked = false;
-      $('p-save-row').hidden = mode === 'local' || !!p.personId || L.isUnnamed(p);   // new names are saved anyway
-      renderPersonaInvite();
       open('d-persona');
-      if (!$('p-invite').hidden && !(invited() && invites.people[p.id])) loadInvites();
+      showPersonaExtras(p);
     },
+    link: () => openPicker(editing),
     // Tapping the chosen answer again goes back to "no answer".
     'p-rsvp': (d) => { draft.rsvp = draft.rsvp === d.v ? null : d.v; paintPersona(); },
     'p-meat': (d) => { draft.meat = d.v === 'yes'; paintPersona(); },
@@ -897,8 +947,11 @@
       doc.state.gastos.forEach((g) => { if (g.paidBy === p.id) g.paidBy = ''; });
       changed(); render(); close('d-persona');
     },
-    picker: () => { $('picker-q').value = ''; renderPicker(); open('d-picker'); },
-    pick: (d) => place((p) => linkTo(p, roster.find((r) => r.id === d.id))),
+    picker: () => openPicker(null),
+    pick: (d) => {
+      const r = roster.find((x) => x.id === d.id);
+      if (linking) linkPersona(r); else place((p) => linkTo(p, r));
+    },
     'pick-new': pickNew,
 
     'gasto-new': () => openGasto(null),
@@ -1172,6 +1225,7 @@
       if (!id || !(await editRoster(id, { phone }))) return;
       close('d-phone');
       showInvites();
+      if ($('d-persona').open) renderPersonaLink();      // the number may have saved them
     },
     'picker-enter': () => {
       const first = $('picker-list').querySelector('button:not(:disabled)');

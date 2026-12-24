@@ -16,6 +16,10 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 - The list shows who is coming: ✓ Viene, Sin responder or No viene, with carne in small text.
 - ⋯ next to a name opens everything about that person: Viene / No viene, whether they eat
   meat, who they bring, their WhatsApp number and invite, name, "Soy yo", remove.
+- **"Vincular con mis personas"** (in ⋯) ties a name to a saved person, likely matches first.
+  The saved name and number come along; carne too, unless they already answered. The link is
+  kept with each asado (`asado_participants.person_id`), closed ones included, so attendance
+  can be counted later. Removing someone from "Mis personas" also drops their links.
 - **"Viene con alguien"**: up to 10 people without a name, and how many of them don't eat
   meat. They show as "+2", count for the headcount, the kilos and the split, and whoever
   brings them pays for all. They take free "Persona N" places, and give them back if lowered.

@@ -228,6 +228,14 @@
     return [...list].sort((a, b) => !!a.closed - !!b.closed || when(a, b));
   }
 
+  // Is this saved person likely the one who wrote `name`? Any word in common, or one that
+  // starts like it ("Juancho" / "Juan Pérez"), without minding accents.
+  const words = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+  function alike(name, saved) {
+    const theirs = words(saved);
+    return words(name).some((a) => theirs.some((b) => a.startsWith(b) || b.startsWith(a)));
+  }
+
   // ---- Merging two devices' edits ----
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -274,7 +282,7 @@
 
   const api = {
     CENT, DEFAULT_GRAMS, uid, esc, parsePrice, priceInput, fmt, fmtKg, kilos, split,
-    going, heads, headcount, setPlus, MAX_PLUS, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, sortAsados, merge,
+    going, heads, headcount, setPlus, MAX_PLUS, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, sortAsados, alike, merge,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Asado = api;
