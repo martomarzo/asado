@@ -40,7 +40,7 @@ services:
   # only has the invite pages. Off until .env has COMPOSE_PROFILES=public and TUNNEL_TOKEN.
   # In Cloudflare the tunnel's service must be http://localhost:8788, never 8787.
   asado-tunnel:
-    image: cloudflare/cloudflared:2026.10.7
+    image: cloudflare/cloudflared:2026.12.2
     container_name: asado-tunnel
     profiles: [public]
     restart: unless-stopped

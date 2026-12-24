@@ -15,7 +15,7 @@ What changed for people using the Asado calculator, newest first.
 - **Cerrar asado**, in Cobrar: guests can no longer change anything and each one sees how much
   they owe or get back. You can send everyone their amount by WhatsApp, and reopen it.
 - You can change a link at any time; the old one stops working.
-- Sending links needs the public address, which is still being set up.
+- Invite links open from anywhere, without Tailscale. Your own app is still private.
 
 ## 2026-12-23
 
