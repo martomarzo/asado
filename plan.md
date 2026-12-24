@@ -4,6 +4,10 @@
 > (`bullmg-admin`) software. Open a Claude/dev session **in this folder**
 > (`asado-calculator/`), not in the work repo.
 
+**Status (2026-12-24):** everything planned is built and live. What the app does, and what is
+still open, is in [`docs/features.md`](docs/features.md). `main` is what runs on the server;
+pushing to `dev` deploys nothing.
+
 ## What this is
 
 A tool to split the cost of an asado: enter expenses, mark who eats meat and who
@@ -11,9 +15,9 @@ paid, and it calculates what each person owes. Meat expenses are split only amon
 meat-eaters; everything else is split among everyone. Amounts round **up** to whole
 pesos.
 
-Currently a single-file frontend with `localStorage`. We're adding a small backend
-so data is **portable** (not trapped in one browser), supports **multiple asados**,
-and keeps a **persistent people roster** to recall for future events.
+It started as a single file with `localStorage`. The backend made the data **portable** (not
+trapped in one browser), added **multiple asados** and a **persistent people roster**, and
+later public invite links for guests.
 
 ## Goals
 
@@ -39,11 +43,12 @@ uses `node:22-alpine`.
 
 ## Data model
 
-- **people**: `id` (client text id), `name`, `come_carne`
-- **asados**: `id`, `name`, `event_date`, `grams`, `version`, timestamps
+- **people**: `id` (client text id), `name`, `last_name`, `come_carne`, `phone`
+- **asados**: `id`, `name`, `event_date`, `grams`, `closed`, `invite_key`, `version`, timestamps
 - **expenses**: `id`, `asado_id`→asados, `description`, `price`, `es_carne`, `paid_by`, `position`
 - **asado_participants**: `id`, `asado_id`→asados, `person_id`→people (nullable, the
-  roster link), `name`, `come_carne`, `pagado`, `paid_amount`, `is_host`, `position`
+  roster link), `name`, `come_carne`, `pagado`, `paid_amount`, `is_host`, `rsvp`, `position`
+- **invites**: `participant_id`, `asado_id`→asados, `key`, `claimed`, `sent`, `billed`
 
 Primary keys are **client-supplied text ids** (frontend already generates them), so
 "save the whole asado" stays simple and stable.

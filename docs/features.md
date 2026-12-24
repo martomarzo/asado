@@ -1,0 +1,91 @@
+# Features
+
+What the app does today, and where each part lives in the code. Status on 2026-12-24: all of
+it is live. The day-by-day history is in [`CHANGELOG.md`](../CHANGELOG.md); how it is built and
+run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
+
+## For the host (private app, over Tailscale)
+
+### Gente: how many, and how much meat
+- Pick a number and every place is created at once ("Persona 1", "Persona 2"…). The kilos of
+  meat show right away; names can come later.
+- Say how many don't eat meat without choosing who, and set the grams per person (300, 400,
+  500 or any other), saved with each asado.
+- Names link to people saved in "Mis personas". Anyone new you name is saved there on their
+  own, with their meat preference. People who add themselves from the group link are not.
+- ⋯ next to a name: rename, carne / sin carne, attendance, "Soy yo", remove.
+
+### Gastos
+- Description, price ("45.000" is forty-five thousand), whether it is meat, and who paid.
+- Meat is split only among those who eat it; everything else among everyone who comes.
+  Shares round up to whole pesos.
+- A warning when there is meat but nobody eats it.
+
+### Cobrar
+- What each person owes or gets back, counting what they spent. Mark it as paid or returned;
+  if a gasto is added later, only the difference is asked for.
+- **Cerrar asado** locks guests' changes and shows each one their bill. If some didn't answer,
+  it asks who didn't come. **Mandar las cuentas** sends each amount by WhatsApp. **Reabrir** undoes it.
+
+### Invitar por WhatsApp
+- "Agregar número" saves a person's number once, with country code, in "Mis personas". Then
+  "Enviar" opens their chat with the message and their personal link; the host presses send.
+- A link can also be sent without saving a number: WhatsApp asks which chat.
+- One link for the group, with "Copiar link" and "Compartir".
+- Shows who was sent the link and what they answered. "Cambiar link" makes a new one and the
+  old one stops working.
+
+### General
+- Several asados, each with its date. Three styles in Ajustes: Brasas (default), Mantel, Malbec.
+- One password per device.
+- Installable on a phone: own icon, no address bar, and it updates itself when you come back.
+- Changes made without signal are kept on the device, retried, and combined with changes from
+  other devices.
+
+## For guests (public invite page, no password)
+
+- A **personal link** already knows who they are. With the **group link** they pick their name
+  or add it; that phone is remembered. A name can only be taken once.
+- They answer Voy / No voy, choose carne / sin carne, and add, edit or delete **their own**
+  gastos. Nothing else can be changed.
+- "No voy" leaves the kilos and the split; what they spent is still credited. No answer counts
+  as coming.
+- A new guest takes a free "Persona N" before the headcount grows.
+- They see the asado's name and date and who else is coming. Never phone numbers, "Mis
+  personas" or other people's money.
+- Once the asado is closed, the same link shows what they owe or get back.
+
+## Security
+
+- The public tunnel reaches a separate listener that has only the invite pages. The private
+  app cannot be opened through it.
+- Links carry a random 128-bit key after `#`, so it stays out of request addresses and logs.
+- Sign-in with a signed, HttpOnly cookie; limits on failed passwords, unknown links and guest
+  changes; strict Content-Security-Policy; all input is checked.
+- The server refuses to start with a missing, short or placeholder secret.
+- Every deploy runs the tests first and is cancelled if they fail.
+
+## Where it lives
+
+| Feature | Files |
+|---|---|
+| Screens, saving and syncing | `web/index.html`, `web/app.js`, `web/styles.css` |
+| Money, headcount, merging, phone and message rules | `web/logic.js` |
+| Styles | `web/theme.js`, `web/styles.css` |
+| Invite page | `web/guest.html`, `web/guest.js` |
+| Installable app | `web/app.webmanifest`, `web/icons/` |
+| Private API | `api/app.js`, `api/invites.js` |
+| Public API | `api/guest.js` |
+| Shared: headers, limits, database, input checks | `api/http.js`, `api/store.js`, `api/validate.js` |
+| Tables | `api/schema.sql` |
+| Containers and the public tunnel | `api/docker-compose.yml` |
+| Tests | `api/test/` |
+
+## Still open
+
+- Not tried yet on real devices: sending with the real WhatsApp app, and the installed app on
+  a phone. Both were only tested in a desktop browser.
+- Change `API_TOKEN`: older versions exposed it to anyone who could open the page.
+- Limit database access in `pg_hba.conf` to the Docker machine.
+- Make the repository private (the server will then need a deploy key).
+- Idea, not started: show a message instead of stopping the app when `APP_PASSWORD` is too short.
