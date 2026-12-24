@@ -75,26 +75,17 @@
   const asadoPath = (id) => '/api/asados/' + encodeURIComponent(id);
 
   function fromApi(a) {
-    const state = L.upgradePayments({
-      gastos: a.expenses.map((e) => ({
-        id: e.id, nombre: e.description, precio: e.price, esCarne: e.es_carne, paidBy: e.paid_by || '',
-      })),
-      personas: a.participants.map((p) => ({
-        id: p.id, personId: p.person_id, nombre: p.name, comeCarne: p.come_carne,
-        pagado: p.pagado, saldado: p.paid_amount, soyYo: p.is_host,
-      })),
-    });
-    return { version: a.version, state, meta: { name: a.name, event_date: a.event_date, grams: a.grams } };
+    return { version: a.version, state: L.fromRows(a), meta: { name: a.name, event_date: a.event_date, grams: a.grams, closed: a.closed } };
   }
   function toApi(d) {
     return {
-      version: d.version, name: d.meta.name, event_date: d.meta.event_date, grams: d.meta.grams,
+      version: d.version, name: d.meta.name, event_date: d.meta.event_date, grams: d.meta.grams, closed: d.meta.closed,
       expenses: d.state.gastos.map((g) => ({
         id: g.id, description: g.nombre, price: Number(g.precio) || 0, es_carne: g.esCarne, paid_by: g.paidBy || null,
       })),
       participants: d.state.personas.map((p) => ({
         id: p.id, person_id: p.personId || null, name: p.nombre, come_carne: p.comeCarne,
-        pagado: !!p.saldado, paid_amount: p.saldado || 0, is_host: p.soyYo,
+        pagado: !!p.saldado, paid_amount: p.saldado || 0, is_host: p.soyYo, rsvp: p.rsvp,
       })),
     };
   }
@@ -282,7 +273,7 @@
   async function createAsado(name, date) {
     if (doc && doc.dirty) await push(doc).catch(() => {});
     const id = L.uid();
-    const meta = { name, event_date: date || null, grams: defaultGrams() };
+    const meta = { name, event_date: date || null, grams: defaultGrams(), closed: false };
     await api('POST', '/api/asados', { id, ...meta });
     asados.unshift({ id, name, event_date: meta.event_date });
     opening++;
@@ -345,6 +336,7 @@
     renderHeader();
     renderNumbers();
     renderNames();
+    if ($('d-invite').open) renderInvites();
   }
   // Everything that depends on amounts, but not the name boxes being typed in.
   function renderNumbers() {
@@ -405,11 +397,19 @@
       return `<div class="row" id="w-${esc(p.id)}">
         <input type="text" id="n-${esc(p.id)}" data-input="name" data-change="name" data-id="${esc(p.id)}" maxlength="200" list="roster-names"
           autocomplete="off" enterkeyhint="next" aria-label="Nombre de ${esc(label(p))}" placeholder="${esc(blank ? label(p) : 'Nombre')}" value="${blank ? '' : esc(p.nombre)}">
-        ${p.soyYo ? '<small>vos</small>' : ''}
-        <button class="toggle" id="m-${esc(p.id)}" data-do="meat" data-id="${esc(p.id)}" aria-pressed="${p.comeCarne}" aria-label="${esc(label(p))}: come carne">${p.comeCarne ? 'Carne' : 'Sin carne'}</button>
+        ${p.soyYo ? '<small>vos</small>' : p.rsvp === 'yes' ? '<small class="yes" role="img" aria-label="Confirmó">✓</small>' : ''}
+        ${p.rsvp === 'no'
+          ? `<button class="toggle off" id="x-${esc(p.id)}" data-do="persona-edit" data-id="${esc(p.id)}" aria-label="${esc(label(p))} no viene, tocá para cambiarlo">No viene</button>`
+          : `<button class="toggle" id="m-${esc(p.id)}" data-do="meat" data-id="${esc(p.id)}" aria-pressed="${p.comeCarne}" aria-label="${esc(label(p))}: come carne">${p.comeCarne ? 'Carne' : 'Sin carne'}</button>`}
         <button class="icon" id="e-${esc(p.id)}" data-do="persona-edit" data-id="${esc(p.id)}" aria-label="Más opciones de ${esc(label(p))}">⋯</button>
       </div>`;
     }).join('') || '<p class="empty">Elegí cuántos son y se crean todos los lugares.</p>');
+    const guests = doc.state.personas.filter((p) => !p.soyYo);
+    const answered = (v) => guests.filter((p) => (p.rsvp || null) === v).length;
+    const yes = answered('yes'), no = answered('no');
+    $('invite-note').textContent = yes || no
+      ? [yes === 1 ? '1 confirmó' : yes + ' confirmaron', no ? (no === 1 ? '1 no viene' : no + ' no vienen') : '', answered(null) ? answered(null) + ' sin responder' : ''].filter(Boolean).join(' · ')
+      : 'Cada uno confirma, elige si come carne y carga lo que gastó.';
   }
 
   const big = (text) => `<b class="${text.length > 8 ? 'long' : ''}">${esc(text)}</b>`;
@@ -430,11 +430,21 @@
         || '<p class="empty">Todavía no hay gastos. Cargá la carne, el carbón, las bebidas…</p>'}`);
   }
 
+  function closing() {
+    if (mode === 'local') return '';
+    return doc.meta.closed
+      ? `<div class="closed"><b>Asado cerrado</b><p>Los invitados ven su cuenta en su link y ya no pueden cambiar nada.</p>
+          <div class="actions"><button class="btn primary" data-do="invite">Mandar las cuentas</button>
+          <button class="btn" data-do="reopen">Reabrir</button></div></div>`
+      : `<div class="closed"><p>Cuando ya no falte cargar nada, cerralo: los invitados dejan de poder cambiar sus gastos y ven cuánto les toca.</p>
+          <button class="btn wide" data-do="close-asado">Cerrar asado</button></div>`;
+  }
+
   function renderCobrar(s) {
     if (!s.n || !s.total) {
-      patch($('cobrar-body'), s.n
+      patch($('cobrar-body'), (doc.meta.closed ? closing() : '') + (s.n
         ? '<p class="empty">Cargá los gastos para ver cuánto paga cada uno.</p><button class="btn wide" data-do="tab" data-tab="gastos">Ir a Gastos</button>'
-        : '<p class="empty">Primero elegí cuántos son.</p><button class="btn wide" data-do="tab" data-tab="gente">Ir a Gente</button>');
+        : '<p class="empty">Primero elegí cuántos son.</p><button class="btn wide" data-do="tab" data-tab="gente">Ir a Gente</button>'));
       return;
     }
     const people = [...doc.state.personas].sort((a, b) => (b.soyYo ? 1 : 0) - (a.soyYo ? 1 : 0));
@@ -449,7 +459,7 @@
           `<option value="${esc(p.id)}">${esc(label(p))}</option>`).join('')}</select>`}
       ${people.map((p) => {
         const x = s.people[p.id];
-        const notes = ['le toca ' + fmt(x.share), x.put ? 'puso ' + fmt(x.put) : '',
+        const notes = [p.rsvp === 'no' ? 'no vino' : 'le toca ' + fmt(x.share), x.put ? 'puso ' + fmt(x.put) : '',
           x.settled > 0 ? 'ya pagó ' + fmt(x.settled) : x.settled < 0 ? 'ya le devolviste ' + fmt(-x.settled) : ''].filter(Boolean).join(' · ');
         if (p.soyYo) {
           return `<div class="row" id="cw-${esc(p.id)}"><span class="grow">${esc(label(p))} (vos)<small>${esc(notes.replace('le toca', 'te toca').replace('puso', 'pusiste'))}</small></span></div>`;
@@ -462,7 +472,8 @@
             ? `<button class="toggle ${done ? 'done' : ''}" id="c-${esc(p.id)}" data-do="settle" data-id="${esc(p.id)}" aria-pressed="${!!done}" aria-label="${esc(label(p))}: ${
               done ? 'saldado, tocá para deshacer' : owes ? 'marcar como cobrado' : 'marcar como devuelto'}">${done ? (x.settled > 0 ? '✓ Pagó' : '✓ Devuelto') : owes ? 'Cobrar' : 'Devolver'}</button>`
             : '<small>a mano</small>'}</div>`;
-      }).join('')}`);
+      }).join('')}
+      ${closing()}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -551,6 +562,7 @@
     patch($('roster-list'), roster.map((r) => `<div class="row" id="rw-${esc(r.id)}">
       <input type="text" id="r-${esc(r.id)}" data-change="roster-name" data-id="${esc(r.id)}" maxlength="120" aria-label="Nombre de ${esc(fullName(r))}" value="${esc(fullName(r))}">
       <button class="toggle" id="rm-${esc(r.id)}" data-do="roster-meat" data-id="${esc(r.id)}" aria-pressed="${!!r.come_carne}">${r.come_carne ? 'Carne' : 'Sin carne'}</button>
+      <button class="toggle ${r.phone ? 'done' : ''}" id="rp-${esc(r.id)}" data-do="roster-phone" data-id="${esc(r.id)}" aria-label="Número de ${esc(fullName(r))}">${r.phone ? 'Número ✓' : 'Número'}</button>
       <button class="icon" data-do="roster-delete" data-id="${esc(r.id)}" aria-label="Quitar a ${esc(fullName(r))}">✕</button></div>`).join('')
       || '<p class="empty">Todavía no hay nadie.</p>');
   }
@@ -612,10 +624,79 @@
     const r = roster.find((x) => x.id === id);
     const next = { ...r, ...change };
     try {
-      await api('PUT', '/api/people/' + encodeURIComponent(id), { name: next.name, last_name: next.last_name, come_carne: !!next.come_carne });
+      await api('PUT', '/api/people/' + encodeURIComponent(id), { name: next.name, last_name: next.last_name, come_carne: !!next.come_carne, phone: change.phone });
       Object.assign(r, next);
-    } catch (e) { if (e.status !== 401) rosterFailed(); }
+    } catch (e) { if (e.status !== 401) rosterFailed(); renderRoster(); return false; }
     renderRoster();
+    return true;
+  }
+
+  // ---- Invites: each person's link goes out through the host's own WhatsApp ----
+  let invites = null;      // { id: asado, url, group, people: {participantId: {key, claimed, sent, billed}} }
+  const invited = () => (invites && invites.id === doc.id ? invites : null);
+  const linkOf = (key) => invites.url + '/#' + key;
+
+  // Links are made for everybody up front: a phone only opens WhatsApp straight from the
+  // tap, so the address has to be ready before it.
+  let loadingInvites = false;
+  async function loadInvites() {
+    const d = doc;
+    if (loadingInvites) return;
+    loadingInvites = true;
+    try {
+      await flush();
+      if (d.dirty) throw new ApiError(0);
+      invites = { id: d.id, ...await api('POST', asadoPath(d.id) + '/invites', {}) };
+      if (d === doc && $('d-invite').open) renderInvites();
+    } catch (e) {
+      if (e.status !== 401 && !invited()) patch($('invite-list'), '<p class="empty">No se pudieron preparar los links. Revisá la conexión y probá de nuevo.</p>');
+    } finally { loadingInvites = false; }
+  }
+  function renderInvites() {
+    const inv = invited(), closed = doc.meta.closed;
+    $('t-invite').textContent = closed ? 'Mandar las cuentas' : 'Invitar';
+    $('invite-group').hidden = closed || !inv || !inv.url;
+    if (!inv) { patch($('invite-list'), '<p class="empty">Preparando los links…</p>'); return; }
+    if (!inv.url) { patch($('invite-list'), '<p class="empty">Falta conectar la dirección pública (PUBLIC_URL) en el servidor.</p>'); return; }
+    const s = L.split(doc.state);
+    const people = doc.state.personas.filter((p) => !p.soyYo && !L.isUnnamed(p));
+    const blank = L.going(doc.state).filter((p) => !p.soyYo && L.isUnnamed(p)).length;
+    patch($('invite-list'), people.map((p) => {
+      const mine = inv.people[p.id];
+      const r = roster.find((x) => x.id === p.personId);
+      const phone = r && r.phone, balance = s.people[p.id].balance;
+      const done = mine && (closed ? mine.billed : mine.sent);
+      const answer = p.rsvp === 'yes' ? 'Viene · ' + (p.comeCarne ? 'carne' : 'sin carne') : p.rsvp === 'no' ? 'No viene' : done && !closed ? 'Enviado, sin responder' : '';
+      const money = balance > L.CENT ? 'debe ' + fmt(balance) : balance < -L.CENT ? 'le devolvés ' + fmt(-balance) : 'a mano';
+      const note = [closed ? money : answer, closed && done ? 'enviada' : '', phone ? '' : 'sin número'].filter(Boolean).join(' · ');
+      const text = mine && (closed ? L.billText(label(p), doc.meta, balance, linkOf(mine.key)) : L.inviteText(label(p), doc.meta, linkOf(mine.key)));
+      return `<div class="row" id="iw-${esc(p.id)}"><span class="grow">${esc(label(p))}<small>${esc(note)}</small></span>
+        ${mine ? `<a class="btn ${done || (!closed && p.rsvp) ? '' : 'primary'}" id="ia-${esc(p.id)}" data-do="invite-sent" data-id="${esc(p.id)}" target="_blank" rel="noopener noreferrer"
+          href="${esc(L.waLink(phone, text))}" aria-label="${done ? 'Reenviar' : 'Enviar'} por WhatsApp a ${esc(label(p))}">${done ? 'Reenviar' : 'Enviar'}</a>` : ''}
+        <button type="button" class="icon" id="ip-${esc(p.id)}" data-do="phone" data-id="${esc(p.id)}" aria-label="Número y link de ${esc(label(p))}">⋯</button></div>`;
+    }).join('') + (blank && !closed ? `<p class="hint" id="invite-blank">${blank === 1 ? 'Queda 1 lugar' : 'Quedan ' + blank + ' lugares'} sin nombre: ${blank === 1 ? 'lo ocupa quien entre' : 'los ocupan quienes entren'} con el link del grupo.</p>` : '')
+      || '<p class="empty">Todavía nadie tiene nombre. Ponelos en Gente o compartí el link del grupo.</p>');
+    if (people.some((p) => !inv.people[p.id])) loadInvites();      // named or added since
+  }
+  async function resetLink(participant_id) {
+    try {
+      invites = { id: doc.id, ...await api('POST', asadoPath(doc.id) + '/invites/reset', { participant_id }) };
+      renderInvites();
+      return true;
+    } catch (e) { if (e.status !== 401) notice('No se pudo cambiar el link. Revisá la conexión y probá de nuevo.'); return false; }
+  }
+
+  // ---- Phone numbers (kept in "Mis personas") ----
+  let phoneFor = null;     // { participant } or { person }
+  function openPhone(target, name, r) {
+    phoneFor = target;
+    $('t-phone').textContent = name;
+    $('phone').value = r && r.phone ? '+' + r.phone : '';
+    $('phone-error').textContent = '';
+    $('phone-pick').hidden = !(navigator.contacts && navigator.contacts.select);
+    $('phone-reset').hidden = !target.participant || !invited() || !invites.people[target.participant];
+    open('d-phone');
+    $('phone').focus();
   }
 
   // ---- Expenses ----
@@ -710,7 +791,7 @@
     'confirm-no': () => reply(false),
 
     count: (d) => count(Number(d.n)),
-    'count-step': (d) => count(doc.state.personas.length + Number(d.n)),
+    'count-step': (d) => count(L.going(doc.state).length + Number(d.n)),
     veg: (d) => { if (L.shiftNoMeat(doc.state, Number(d.n))) { changed(); render(); } },
     grams: (d) => grams(Number(d.n)),
     meat: (d) => { const p = persona(d.id); p.comeCarne = !p.comeCarne; follow(p); changed(); render(); },
@@ -724,6 +805,7 @@
       $('p-name').placeholder = label(p);
       $('p-carne').checked = p.comeCarne;
       $('p-host').checked = !!p.soyYo;
+      $('p-rsvp').value = p.rsvp || '';
       $('p-save').checked = false;
       $('p-save-row').hidden = mode === 'local' || !!p.personId || L.isUnnamed(p);   // new names are saved anyway
       open('d-persona');
@@ -752,6 +834,57 @@
       // Open balance: settle it. Nothing open: undo.
       p.saldado = Math.abs(x.balance) > L.CENT ? Math.round((x.settled + x.balance) * 100) / 100 : 0;
       changed(); render();
+    },
+
+    invite: () => {
+      open('d-invite');
+      renderInvites();
+      loadInvites();
+      if (!doc.dirty) refresh();
+    },
+    // The tap itself opens WhatsApp (it is a link); this only remembers it.
+    'invite-sent': (d) => {
+      const what = doc.meta.closed ? 'billed' : 'sent';
+      invites.people[d.id][what] = true;
+      api('POST', asadoPath(doc.id) + '/invites/sent', { participant_id: d.id, what }, { keepalive: true }).catch(() => {});
+      setTimeout(renderInvites, 300);
+    },
+    'invite-share': async () => {
+      const text = L.inviteText('', doc.meta, linkOf(invites.group));
+      if (navigator.share) {
+        try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(text); notice('Mensaje copiado. Pegalo en el grupo.'); }
+      catch (e) { notice('Copiá este link: ' + linkOf(invites.group)); }
+    },
+    'invite-reset': async () => {
+      if (await ask('¿Cambiar el link del grupo? El anterior deja de funcionar. Los que ya eligieron su nombre no pierden nada.', { yes: 'Cambiar' })) await resetLink(null);
+    },
+    phone: (d) => { const p = persona(d.id); openPhone({ participant: p.id }, label(p), roster.find((r) => r.id === p.personId)); },
+    'roster-phone': (d) => { const r = roster.find((x) => x.id === d.id); openPhone({ person: r.id }, fullName(r), r); },
+    'phone-pick': async () => {
+      try {
+        const [c] = await navigator.contacts.select(['tel']);
+        if (c && c.tel && c.tel[0]) { $('phone').value = c.tel[0]; $('phone-error').textContent = L.parsePhone(c.tel[0]) ? '' : 'Agregale el código de país adelante.'; }
+      } catch (e) { $('phone-error').textContent = 'No se pudieron abrir los contactos.'; }
+    },
+    'phone-reset': async () => {
+      const id = phoneFor.participant;
+      if (!(await ask('¿Cambiar el link de ' + label(persona(id)) + '? El anterior deja de funcionar y hay que mandarle el nuevo.', { yes: 'Cambiar' }))) return;
+      if (await resetLink(id)) close('d-phone');
+    },
+    'close-asado': () => {
+      const guests = doc.state.personas.filter((p) => !p.soyYo);
+      const silent = guests.some((p) => p.rsvp) ? guests.filter((p) => !p.rsvp) : [];
+      patch($('close-list'), silent.length ? `<p>No respondieron. Destildá a quien no vino:</p>${silent.map((p) =>
+        `<label class="check" id="cl-${esc(p.id)}"><input type="checkbox" value="${esc(p.id)}" checked> ${esc(label(p))}</label>`).join('')}` : '');
+      $('close-list').querySelectorAll('input').forEach((el) => { el.checked = true; });
+      open('d-close');
+    },
+    reopen: async () => {
+      if (!(await ask('¿Reabrir el asado? Los invitados van a poder cambiar sus gastos otra vez.', { yes: 'Reabrir' }))) return;
+      doc.meta.closed = false;
+      changed(); render(); flush();
     },
 
     settings: () => {
@@ -793,6 +926,7 @@
     empty: async () => {
       if (!(await ask('¿Borrar todos los gastos y la gente de este asado?', { yes: 'Vaciar' }))) return;
       doc.state = { gastos: [], personas: [] };
+      doc.meta.closed = false;
       changed(); showTab('gente'); render(); close('d-settings');
     },
     logout: async () => {
@@ -914,6 +1048,7 @@
       // A link made just now brings the saved preference; otherwise the box decides.
       if (!p.personId || p.personId === wasLinked) p.comeCarne = $('p-carne').checked;
       if ($('p-host').checked) setHost(p.id); else p.soyYo = false;
+      p.rsvp = $('p-rsvp').value || null;
       follow(p);
       changed(); render();
       if (renamed) autoSave(p.id);
@@ -925,6 +1060,29 @@
           if (now) { now.personId = r.id; changed(); }
         } catch (e) { if (e.status !== 401) rosterFailed(); }
       }
+    },
+    'close-asado': () => {
+      $('close-list').querySelectorAll('input').forEach((el) => { const p = persona(el.value); if (p) p.rsvp = el.checked ? 'yes' : 'no'; });
+      doc.meta.closed = true;
+      changed(); render(); close('d-close'); flush();
+      window.scrollTo(0, document.body.scrollHeight);
+    },
+    'phone-save': async () => {
+      const phone = L.parsePhone($('phone').value);
+      if (phone === null) { $('phone-error').textContent = 'Escribilo con el código de país, por ejemplo +54 9 11 2345 6789.'; $('phone').focus(); return; }
+      let id = phoneFor.person;
+      const p = phoneFor.participant && persona(phoneFor.participant);
+      if (p) {
+        id = roster.some((r) => r.id === p.personId) ? p.personId : null;
+        if (!id) {
+          try { id = (await addToRoster(p.nombre, p.comeCarne)).id; } catch (e) { if (e.status !== 401) rosterFailed(); return; }
+          p.personId = id;
+          changed();
+        }
+      }
+      if (!id || !(await editRoster(id, { phone }))) return;
+      close('d-phone');
+      if ($('d-invite').open) renderInvites();
     },
     'picker-enter': () => {
       const first = $('picker-list').querySelector('button:not(:disabled)');
@@ -977,6 +1135,8 @@
     api('PUT', asadoPath(doc.id), toApi(doc), { keepalive: true }).catch(() => {});
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  // While the app is open, guests' answers show up on their own.
+  setInterval(() => { if (document.visibilityState === 'visible' && doc && !doc.dirty) refresh(); }, 30000);
   window.addEventListener('online', async () => {
     if (document.body.dataset.view === 'offline') { boot(); return; }
     await refresh();

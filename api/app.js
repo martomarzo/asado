@@ -1,22 +1,14 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { invalid, parseAsado, parseAsadoHeader, parseId, parsePerson } from './validate.js';
+import { baseApp, errors, limiter, same, sha, wrap } from './http.js';
+import { addInviteRoutes, parsePublicUrl } from './invites.js';
+import { readAsado, rules } from './store.js';
+import { parseAsado, parseAsadoHeader, parseId, parsePerson } from './validate.js';
 
 const COOKIE = 'asado_session';
 const SESSION_DAYS = 180;
-const WINDOW_MS = 15 * 60 * 1000;
 const MAX_PER_IP = 10;       // failed sign-ins per address and window
 const MAX_TOTAL = 100;       // failed sign-ins overall and window (spoofed addresses)
-
-const CSP = [
-  "default-src 'none'", "script-src 'self'", "style-src 'self'", "font-src 'self'",
-  "img-src 'self' data:", "connect-src 'self'", "base-uri 'none'", "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
-
-const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
-// Hash first so both sides have equal length, then compare in constant time.
-const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 
 // Refuse to start with missing, placeholder or guessable secrets.
 export function checkSecrets({ token, password }) {
@@ -28,62 +20,18 @@ export function checkSecrets({ token, password }) {
   }
 }
 
-export function createApp({ pool, token, password, webDir, now = Date.now }) {
+export function createApp({ pool, token, password, publicUrl, webDir, now = Date.now }) {
   checkSecrets({ token, password });
   const loginSecret = password || token;
   // Changing either secret signs every device out.
   const sessionKey = sha(`asado-session|${token}|${loginSecret}`);
   const sign = (exp) => crypto.createHmac('sha256', sessionKey).update(String(exp)).digest('base64url');
 
-  const app = express();
-  app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback');   // `tailscale serve` proxies from 127.0.0.1
-  app.set('query parser', false);
-
-  app.use((req, res, next) => {
-    res.set({
-      'Content-Security-Policy': CSP,
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'no-referrer',
-      'Cross-Origin-Resource-Policy': 'same-origin',
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-    });
-    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
-    if (req.path.startsWith('/api')) res.set('Cache-Control', 'no-store');
-    next();
-  });
-
-  app.get('/api/health', (req, res) => res.json({ ok: true }));
-
-  // The app and API share one address, so nothing legitimate is cross-site.
-  app.use('/api', (req, res, next) => {
-    if (req.method === 'GET' || req.method === 'HEAD') return next();
-    const site = req.get('sec-fetch-site');
-    const origin = req.get('origin');
-    let ok = true;
-    if (site) ok = site === 'same-origin' || site === 'none';
-    else if (origin) {
-      try { ok = new URL(origin).host === req.get('host'); } catch { ok = false; }
-    }
-    return ok ? next() : res.status(403).json({ error: 'cross_site' });
-  });
-
+  const app = baseApp();
   app.use('/api', express.json({ limit: '512kb' }));
 
   // ---- Sign-in ----
-  const failures = new Map();   // ip -> { count, until }; '*' is the overall counter
-  const blocked = (key, max) => {
-    const f = failures.get(key);
-    if (f && f.until <= now()) { failures.delete(key); return false; }
-    return !!f && f.count >= max;
-  };
-  const fail = (key) => {
-    const f = failures.get(key);
-    if (f && f.until > now()) f.count++;
-    else failures.set(key, { count: 1, until: now() + WINDOW_MS });
-  };
+  const failures = limiter(now);   // per address; '*' is the overall counter
 
   const readCookie = (req) => {
     for (const part of (req.get('cookie') || '').split(';')) {
@@ -103,16 +51,15 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
   app.get('/api/session', (req, res) => res.json({ app: 'asado', signedIn: signedIn(req) }));
 
   app.post('/api/login', (req, res) => {
-    if (blocked(req.ip, MAX_PER_IP) || blocked('*', MAX_TOTAL)) {
+    if (failures.over(req.ip, MAX_PER_IP) || failures.over('*', MAX_TOTAL)) {
       return res.status(429).json({ error: 'too_many_attempts' });
     }
     const given = req.body && req.body.password;
     if (typeof given !== 'string' || !same(given, loginSecret)) {
-      if (failures.size > 5000) failures.clear();
-      fail(req.ip); fail('*');
+      failures.add(req.ip); failures.add('*');
       return res.status(401).json({ error: 'wrong_password' });
     }
-    failures.delete(req.ip);
+    failures.reset(req.ip);
     const maxAge = SESSION_DAYS * 24 * 3600 * 1000;
     const exp = now() + maxAge;
     res.cookie(COOKIE, `${exp}.${sign(exp)}`, { ...cookieOptions(req), maxAge });
@@ -127,12 +74,9 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
   app.use('/api', (req, res, next) =>
     (signedIn(req) ? next() : res.status(401).json({ error: 'unauthorized' })));
 
-  // Rejections go to the error handler below instead of crashing the process.
-  const wrap = (fn) => (req, res, next) => Promise.resolve().then(() => fn(req, res)).catch(next);
-
   // ---- People (persistent roster) ----
   app.get('/api/people', wrap(async (req, res) => {
-    const { rows } = await pool.query('select id, name, last_name, come_carne from people order by name, last_name');
+    const { rows } = await pool.query('select id, name, last_name, come_carne, phone from people order by name, last_name');
     res.json(rows);
   }));
 
@@ -140,9 +84,10 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
     const id = parseId(req.body && req.body.id, 'id');
     const p = parsePerson(req.body);
     await pool.query(
-      `insert into people (id, name, last_name, come_carne) values ($1, $2, $3, $4)
-       on conflict (id) do update set name = excluded.name, last_name = excluded.last_name, come_carne = excluded.come_carne`,
-      [id, p.name, p.last_name, p.come_carne]
+      `insert into people (id, name, last_name, come_carne, phone) values ($1, $2, $3, $4, coalesce($5, ''))
+       on conflict (id) do update set name = excluded.name, last_name = excluded.last_name, come_carne = excluded.come_carne,
+         phone = coalesce($5, people.phone)`,
+      [id, p.name, p.last_name, p.come_carne, p.phone]
     );
     res.json({ ok: true, id });
   }));
@@ -151,8 +96,8 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
     const id = parseId(req.params.id, 'id');
     const p = parsePerson(req.body);
     const { rows } = await pool.query(
-      'update people set name = $2, last_name = $3, come_carne = $4 where id = $1 returning id',
-      [id, p.name, p.last_name, p.come_carne]
+      'update people set name = $2, last_name = $3, come_carne = $4, phone = coalesce($5, phone) where id = $1 returning id',
+      [id, p.name, p.last_name, p.come_carne, p.phone]
     );
     if (!rows.length) return res.status(404).json({ error: 'not_found' });
     res.json({ ok: true });
@@ -164,19 +109,6 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
   }));
 
   // ---- Asados ----
-  async function readAsado(db, id) {
-    const a = await db.query(
-      'select id, name, event_date::text as event_date, grams, version from asados where id = $1', [id]);
-    if (!a.rows.length) return null;
-    const expenses = await db.query(
-      `select id, description, price::float8 as price, es_carne, paid_by
-       from expenses where asado_id = $1 order by position`, [id]);
-    const participants = await db.query(
-      `select id, person_id, name, come_carne, pagado, paid_amount::float8 as paid_amount, is_host
-       from asado_participants where asado_id = $1 order by position`, [id]);
-    return { ...a.rows[0], expenses: expenses.rows, participants: participants.rows };
-  }
-
   app.get('/api/asados', wrap(async (req, res) => {
     const { rows } = await pool.query(
       `select a.id, a.name, a.event_date::text as event_date, a.updated_at from asados a
@@ -208,9 +140,9 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
     try {
       await client.query('begin');
       const saved = await client.query(
-        `update asados set name = $3, event_date = $4, grams = $5, version = version + 1, updated_at = now()
+        `update asados set name = $3, event_date = $4, grams = $5, closed = coalesce($6, closed), version = version + 1, updated_at = now()
          where id = $1 and version = $2 returning version`,
-        [id, a.version, a.name, a.event_date, a.grams]
+        [id, a.version, a.name, a.event_date, a.grams, a.closed]
       );
       if (!saved.rows.length) {
         const current = await readAsado(client, id);
@@ -229,16 +161,23 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
         );
       }
 
+      const before = await client.query('select id, rsvp from asado_participants where asado_id = $1', [id]);
+      const answers = new Map(before.rows.map((p) => [p.id, p.rsvp]));
       await client.query('delete from asado_participants where asado_id = $1', [id]);
       for (const [i, p] of a.participants.entries()) {
         // The subselect drops links to roster people that were deleted meanwhile.
         await client.query(
           `insert into asado_participants
-             (id, asado_id, person_id, name, come_carne, pagado, paid_amount, is_host, position)
-           values ($1, $2, (select id from people where id = $3), $4, $5, $6, $7, $8, $9)`,
-          [p.id, id, p.person_id, p.name, p.come_carne, p.pagado, p.paid_amount, p.is_host, i]
+             (id, asado_id, person_id, name, come_carne, pagado, paid_amount, is_host, rsvp, position)
+           values ($1, $2, (select id from people where id = $3), $4, $5, $6, $7, $8, $9, $10)`,
+          [p.id, id, p.person_id, p.name, p.come_carne, p.pagado, p.paid_amount, p.is_host,
+            p.rsvp === undefined ? answers.get(p.id) ?? null : p.rsvp, i]
         );
       }
+      // Removed people's links stop working; reopening means the bills go out again.
+      await client.query(
+        'delete from invites where asado_id = $1 and participant_id not in (select id from asado_participants where asado_id = $1)', [id]);
+      if (a.closed === false) await client.query('update invites set billed = false where asado_id = $1 and billed', [id]);
 
       await client.query('commit');
       res.json({ ok: true, version: saved.rows[0].version });
@@ -255,21 +194,14 @@ export function createApp({ pool, token, password, webDir, now = Date.now }) {
     res.json({ ok: true });
   }));
 
+  addInviteRoutes(app, { pool, publicUrl: parsePublicUrl(publicUrl), rules: rules(webDir) });
+
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
   // The page holds no data or secrets, so it is served before signing in.
   app.use(express.static(webDir));
   app.use((req, res) => res.status(404).type('text').send('Not found'));
 
-  // Details stay in the log; clients get a plain code.
-  app.use((err, req, res, next) => {
-    if (res.headersSent) return next(err);
-    if (err instanceof invalid) return res.status(400).json({ error: 'invalid', field: err.field });
-    if (err.code === '23505') return res.status(409).json({ error: 'duplicate' });
-    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'bad_request' });
-    console.error(err);
-    res.status(500).json({ error: 'server_error' });
-  });
-
+  errors(app);
   return app;
 }

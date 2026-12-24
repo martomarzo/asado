@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="brasas">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#292625">
+<title>Te invitaron a un asado</title>
+<meta name="description" content="Confirmá si venís y cargá lo que gastaste.">
+<meta property="og:title" content="Te invitaron a un asado">
+<meta property="og:description" content="Confirmá si venís y cargá lo que gastaste.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🍖</text></svg>">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<!-- Served to anyone with an invite link, by api/guest.js. It has no way into the host's app. -->
+<body data-view="loading">
+
+<p class="loading" role="status">Cargando…</p>
+
+<main class="problem">
+  <h1 id="problem-title"></h1>
+  <p id="problem-text"></p>
+  <button class="btn primary" id="problem-retry" data-do="retry">Reintentar</button>
+</main>
+
+<main class="guest" id="guest"></main>
+
+<dialog id="d-gasto" aria-labelledby="t-gasto">
+  <form data-submit="gasto">
+    <h2 id="t-gasto">Agregar gasto</h2>
+    <label for="g-desc">¿Qué compraste?</label>
+    <input type="text" id="g-desc" maxlength="200" placeholder="Carbón, bebidas, hielo…" autocomplete="off">
+    <label for="g-price">¿Cuánto salió?</label>
+    <input type="text" id="g-price" inputmode="decimal" placeholder="45.000" autocomplete="off" aria-describedby="g-note">
+    <p class="hint" id="g-note" role="status"></p>
+    <label class="check"><input type="checkbox" id="g-carne"> Es carne</label>
+    <p class="error" id="g-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="g-delete" data-do="gasto-delete">Borrar</button>
+      <button type="button" class="btn push" data-do="close">Cancelar</button>
+      <button class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-me" aria-labelledby="t-me">
+  <h2 id="t-me"></h2>
+  <p>Después nadie más puede usar ese nombre.</p>
+  <p class="error" id="me-error" role="alert"></p>
+  <div class="actions">
+    <button class="btn push" data-do="close">No</button>
+    <button class="btn primary" data-do="join">Sí, soy yo</button>
+  </div>
+</dialog>
+
+<script src="logic.js"></script>
+<script src="guest.js"></script>
+</body>
+</html>

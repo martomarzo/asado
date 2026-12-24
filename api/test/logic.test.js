@@ -98,3 +98,36 @@ test('merging keeps placeholder names apart and one host', () => {
 test('text is escaped for every HTML context used', () => {
   assert.equal(/[<>"'`]/.test(L.esc(`<img src=x onerror="a('b')">\``)), false);
 });
+
+test('"No voy" leaves the kilos and the split but keeps what they put in', () => {
+  const state = { personas: [person('a', { soyYo: true }), person('b'), person('c', { rsvp: 'no' })], gastos: [spend('x', 1000), spend('m', 500, { esCarne: true, paidBy: 'c' })] };
+  const s = L.split(state);
+  assert.deepEqual([s.n, s.nCarne, s.people.b.balance, s.people.c.balance], [2, 2, 750, -500]);
+  assert.equal(L.kilos(state, 500), 1);
+});
+
+test('the headcount counts who comes', () => {
+  const state = { personas: [person('Juan', { rsvp: 'no' }), person('Caro')], gastos: [] };
+  L.setCount(state, 3);
+  assert.deepEqual(state.personas.map((p) => p.nombre), ['Juan', 'Caro', 'Persona 1', 'Persona 2']);
+  assert.equal(L.setCount(state, 1), 0);
+  assert.deepEqual(state.personas.map((p) => p.nombre), ['Juan', 'Caro']);
+  assert.ok(L.shiftNoMeat(state, 1));
+  assert.deepEqual(state.personas.map((p) => p.comeCarne), [true, false]);
+});
+
+test('phone numbers become what WhatsApp needs', () => {
+  for (const [typed, value] of [['+54 9 11 2345-6789', '5491123456789'], ['+54 11 2345 6789', '5491123456789'], ['0034 612 34 56 78', '34612345678'],
+    ['+34 (612) 345.678', '34612345678'], ['', ''], ['  ', '']]) assert.equal(L.parsePhone(typed), value, typed);
+  for (const bad of ['612345678', '11 2345 6789', '+0123456789', '+34', 'hola', '+34612x45678']) assert.equal(L.parsePhone(bad), null, bad);
+});
+
+test('invite messages carry the link intact', () => {
+  const meta = { name: 'Asado & vino', event_date: '2026-10-04' }, url = 'https://a.example/#' + 'ab'.repeat(16);
+  const sent = new URL(L.waLink('34612345678', L.inviteText('Juan', meta, url)));
+  assert.equal(sent.pathname, '/34612345678');
+  assert.equal(sent.searchParams.get('text'), 'Hola Juan! Te invito a “Asado & vino”, el domingo 4 de octubre. Confirmá acá si venís y cargá lo que gastes:\n' + url);
+  assert.match(L.billText('Juan', meta, 1500, url), /te toca pagar \$1\.500\./);
+  assert.match(L.billText('Juan', meta, -1500, url), /te tengo que devolver \$1\.500\./);
+  assert.match(L.billText('Juan', meta, 0, url), /estás a mano\./);
+});

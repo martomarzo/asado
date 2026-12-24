@@ -61,7 +61,39 @@ export function parsePerson(body) {
     name: text(b.name, 'name', { required: true }),
     last_name: text(b.last_name, 'last_name'),
     come_carne: flag(b.come_carne, 'come_carne', true),
+    phone: phone(b.phone),
   };
+}
+// null = not sent, keep what is stored.
+function phone(v) {
+  if (v == null) return null;
+  if (typeof v !== 'string' || !/^(\d{8,15})?$/.test(v)) throw new invalid('phone');
+  return v;
+}
+
+// ---- What guests can send ----
+export function parseGuestName(body) {
+  return text(object(body, 'body').name, 'name', { max: 80, required: true }).trim().replace(/\s+/g, ' ');
+}
+export function parseRsvp(body) {
+  const b = object(body, 'body');
+  if (b.rsvp !== 'yes' && b.rsvp !== 'no') throw new invalid('rsvp');
+  if (typeof b.come_carne !== 'boolean') throw new invalid('come_carne');
+  return { rsvp: b.rsvp, come_carne: b.come_carne };
+}
+export function parseGuestExpense(body) {
+  const b = object(body, 'body');
+  return {
+    description: text(b.description, 'description', { max: 200 }).trim(),
+    price: money(b.price, 'price', 0.01),
+    es_carne: flag(b.es_carne, 'es_carne'),
+  };
+}
+
+// undefined = not sent (a page from before invites): keep what is stored.
+function answer(v) {
+  if (v === undefined || v === null || v === 'yes' || v === 'no') return v;
+  throw new invalid('participants.rsvp');
 }
 
 export function parseAsadoHeader(body) {
@@ -78,6 +110,7 @@ export function parseAsado(body) {
   return {
     ...header,
     version: whole(body.version, 'version', 2_147_483_646),
+    closed: flag(body.closed, 'closed', null),   // null = not sent, keep what is stored
     expenses: rows(body.expenses, 'expenses', (e) => ({
       id: parseId(e.id, 'expenses.id'),
       description: text(e.description, 'expenses.description'),
@@ -94,6 +127,7 @@ export function parseAsado(body) {
       // Negative when the person was given money back.
       paid_amount: p.paid_amount == null ? null : money(p.paid_amount, 'participants.paid_amount', -MAX_MONEY),
       is_host: flag(p.is_host, 'participants.is_host'),
+      rsvp: answer(p.rsvp),
     })),
   };
 }

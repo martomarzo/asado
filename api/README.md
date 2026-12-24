@@ -7,7 +7,8 @@ own expenses and participants. The pay-split math stays in the frontend.
 - Runtime: Node 18+ (the target LXC mirrors `containers`: Debian 13, Node 22)
 - Auth: sign-in with `APP_PASSWORD` (session cookie), or bearer `API_TOKEN` for scripts
 - Tests: `npm test`
-- Network: LAN/VPN only (no public exposure)
+- Network: the app is LAN/VPN only. Guests' invite pages are a separate listener on
+  `127.0.0.1:8788`, the only thing a public tunnel may point at (see "Public invites")
 
 ## Endpoints
 
@@ -26,8 +27,30 @@ own expenses and participants. The pay-split math stays in the frontend.
 | GET | `/api/asados/:id` | full asado (expenses + participants) |
 | PUT | `/api/asados/:id` | **full replace**; needs the `version` it started from, 409 + current contents if stale |
 | DELETE | `/api/asados/:id` | delete asado (cascades) |
+| POST | `/api/asados/:id/invites` | make missing invite links and return them all |
+| POST | `/api/asados/:id/invites/reset` | `{participant_id}` new link for one person, or for the group without it |
+| POST | `/api/asados/:id/invites/sent` | `{participant_id, what: sent\|billed}` remember what was sent |
 
 Everything else under `/api` needs the session cookie or `Authorization: Bearer <API_TOKEN>`.
+
+The guest listener (port 8788) has only these, with the link's key in `X-Invite`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/invite` | what this link may see (group link: names; personal link: own data) |
+| POST | `/api/invite/join` | group link: `{id}` or `{name}`, answers with the personal key |
+| PUT | `/api/invite/me` | `{rsvp: yes\|no, come_carne}` |
+| PUT, DELETE | `/api/invite/expenses/:id` | own gastos only |
+
+Changes answer 409 `closed` once the host closed the asado.
+
+## Public invites (Cloudflare Tunnel)
+
+1. Cloudflare dashboard → Zero Trust → Networks → Tunnels: create a tunnel, copy its token.
+2. Add a public hostname to it: `asado.<your-domain>` → HTTP → `localhost:8788`.
+   Never 8787: that is the private app.
+3. In `api/.env` set `PUBLIC_URL`, `TUNNEL_TOKEN` and `COMPOSE_PROFILES=public`.
+4. `docker compose up -d`
 
 ---
 

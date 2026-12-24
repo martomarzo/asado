@@ -36,6 +36,24 @@ services:
       # shared URL "just works". Read-only; edit the HTML and refresh — no rebuild.
       - ../web:/app/web:ro
 
+  # Public access for guests: https://asado.<your-domain> -> 127.0.0.1:8788, the port that
+  # only has the invite pages. Off until .env has COMPOSE_PROFILES=public and TUNNEL_TOKEN.
+  # In Cloudflare the tunnel's service must be http://localhost:8788, never 8787.
+  asado-tunnel:
+    image: cloudflare/cloudflared:2026.10.7
+    container_name: asado-tunnel
+    profiles: [public]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: service:ts-asado
+    depends_on:
+      - asado-api
+
 volumes:
   ts-asado-state:
 

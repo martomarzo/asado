@@ -95,9 +95,9 @@ test('weak or placeholder secrets stop the server from starting', () => {
 test('an asado round-trips', async () => {
   await create('rt');
   const body = {
-    name: 'Domingo', event_date: '2026-10-04', grams: 500,
+    name: 'Domingo', event_date: '2026-10-04', grams: 500, closed: false,
     expenses: [{ id: 'e1', description: 'Vacío', price: 45000.5, es_carne: true, paid_by: 'p1' }],
-    participants: [{ id: 'p1', person_id: null, name: 'Ana', come_carne: false, pagado: true, paid_amount: -120.25, is_host: true }],
+    participants: [{ id: 'p1', person_id: null, name: 'Ana', come_carne: false, pagado: true, paid_amount: -120.25, is_host: true, rsvp: 'yes' }],
   };
   assert.deepEqual((await save('rt', body)).data, { ok: true, version: 1 });
   assert.deepEqual((await call('GET', '/api/asados/rt')).data, { id: 'rt', version: 1, ...body });

@@ -54,6 +54,10 @@
       <h2>Nombres <small>cuando quieras</small></h2>
       <button class="btn wide server-only" data-do="picker">Elegir de mis personas</button>
       <div id="gente-list"></div>
+      <div class="invite-box server-only">
+        <button class="btn wide" data-do="invite">Invitar por WhatsApp</button>
+        <p class="hint" id="invite-note"></p>
+      </div>
       <button class="btn primary wide next" data-do="tab" data-tab="gastos">Siguiente: gastos</button>
     </section>
     <section id="p-gastos" aria-labelledby="h-gastos">
@@ -153,6 +157,8 @@
     <input type="text" id="p-name" maxlength="200" list="roster-names" autocomplete="off">
     <label class="check"><input type="checkbox" id="p-carne"> Come carne</label>
     <label class="check"><input type="checkbox" id="p-host"> Soy yo (el que organiza y cobra)</label>
+    <div class="server-only"><label for="p-rsvp">Asistencia</label>
+      <select id="p-rsvp"><option value="">Sin responder (cuenta como que viene)</option><option value="yes">Viene</option><option value="no">No viene</option></select></div>
     <label class="check" id="p-save-row"><input type="checkbox" id="p-save"> Guardar en mis personas</label>
     <div class="actions">
       <button type="button" class="btn danger" data-do="persona-delete">Borrar</button>
@@ -169,6 +175,45 @@
     <input type="text" id="picker-q" maxlength="120" placeholder="Buscar o escribir un nombre nuevo" aria-label="Buscar o escribir un nombre nuevo" autocomplete="off" data-input="picker">
     <div id="picker-list"></div>
     <div class="actions"><button type="button" class="btn primary push" data-do="close">Listo</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-invite" aria-labelledby="t-invite">
+  <h2 id="t-invite">Invitar</h2>
+  <p class="hint">Se abre WhatsApp con el mensaje escrito; solo falta tocar enviar. Sin número guardado, elegís el chat ahí.</p>
+  <div id="invite-list"></div>
+  <section id="invite-group" hidden>
+    <h3>Link para el grupo</h3>
+    <p class="hint">Cada uno elige su nombre de la lista o agrega el suyo.</p>
+    <div class="actions tight"><button class="btn" data-do="invite-share">Compartir link</button>
+      <button class="btn" data-do="invite-reset">Cambiar link</button></div>
+  </section>
+  <div class="actions"><button class="btn primary push" data-do="close">Listo</button></div>
+</dialog>
+
+<dialog id="d-phone" aria-labelledby="t-phone">
+  <form data-submit="phone-save">
+    <h2 id="t-phone"></h2>
+    <label for="phone">Número de WhatsApp, con código de país</label>
+    <input type="tel" id="phone" maxlength="30" placeholder="+54 9 11 2345 6789" autocomplete="off" aria-describedby="phone-error">
+    <p class="error" id="phone-error" role="alert"></p>
+    <button type="button" class="btn wide" id="phone-pick" data-do="phone-pick">Elegir de mis contactos</button>
+    <p class="hint">Queda en “Mis personas”. Los invitados nunca lo ven.</p>
+    <div class="actions">
+      <button type="button" class="btn danger wide" id="phone-reset" data-do="phone-reset">Cambiar su link</button>
+      <button type="button" class="btn push" data-do="close">Cancelar</button>
+      <button class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-close" aria-labelledby="t-close">
+  <form data-submit="close-asado">
+    <h2 id="t-close">Cerrar asado</h2>
+    <p>Los invitados ya no van a poder cambiar nada y van a ver cuánto les toca. Podés reabrirlo.</p>
+    <div id="close-list"></div>
+    <div class="actions"><button type="button" class="btn push" data-do="close">Cancelar</button>
+      <button class="btn primary">Cerrar asado</button></div>
   </form>
 </dialog>
 

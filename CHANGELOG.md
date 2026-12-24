@@ -2,6 +2,21 @@
 
 What changed for people using the Asado calculator, newest first.
 
+## 2026-12-24
+
+- **Invite people by WhatsApp.** "Invitar por WhatsApp" in Gente opens the chat with each
+  person and the message already written; you just press send. Numbers are kept in "Mis
+  personas". There is also one link for the whole group.
+- **Guests answer for themselves**, without a password: whether they come, whether they eat
+  meat, and what they spent. From the group link they pick their name or add it. They can't
+  change anything else, and you see their answers appear in the app.
+- Whoever says "No voy" leaves the kilos and the split. If they bought something, it still
+  counts in their favour.
+- **Cerrar asado**, in Cobrar: guests can no longer change anything and each one sees how much
+  they owe or get back. You can send everyone their amount by WhatsApp, and reopen it.
+- You can change a link at any time; the old one stops working.
+- Sending links needs the public address, which is still being set up.
+
 ## 2026-12-23
 
 - New people you name are saved to "Mis personas" automatically, with whether they eat

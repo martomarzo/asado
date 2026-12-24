@@ -20,7 +20,8 @@ and keeps a **persistent people roster** to recall for future events.
 1. Store multiple asados (events) server-side, not in localStorage.
 2. Persistent people roster — reuse the same people across asados.
 3. Portable: open the app from anywhere on the LAN/VPN and see the same data.
-4. Single user (just the owner). Tailscale only for now, ready to be made public.
+4. Single user (just the owner) on Tailscale. Guests only get invite links, on a separate
+   public address.
 
 ## Architecture (decided)
 
@@ -30,7 +31,7 @@ and keeps a **persistent people roster** to recall for future events.
 | Backend | Tiny Node + Express API (`api/`). |
 | Backend hosting | **Docker container on the existing Docker VM** (the one running Karakeep etc.) — no new LXC. |
 | Database | New `asado` database on the **existing Postgres LXC** (reuse it; don't spin up a new DB). |
-| Access | Tailscale only for now; built so it can be made public (see Security model). |
+| Access | The app: Tailscale only. Invite pages: public through a Cloudflare Tunnel (see Invites). |
 | Auth | One password per device sign-in, session cookie; bearer `API_TOKEN` for scripts. |
 
 Reference environment: `containers` box is Debian 13 / Node 22 — the Docker image
@@ -90,6 +91,19 @@ journalctl -u asado-deploy.service -n 50 --no-pager   # what the last deploys di
 systemctl start asado-deploy.service                  # deploy now
 ```
 
+## Invites
+
+Design and reasons: `docs/superpowers/specs/2026-12-24-invites-design.md`.
+
+- `api/guest.js` is a second listener (127.0.0.1:8788) with only the guest page
+  (`web/guest.html`, `web/guest.js`) and its routes. The tunnel must point there, never at 8787.
+- The host sends each person their link with a `wa.me` address, from their own WhatsApp.
+- Guests change their answer, carne / sin carne and their own gastos, until the host closes
+  the asado. Then each link shows that person's bill.
+- `invites` holds the personal links; `asados.invite_key` the group's; `rsvp` is in
+  `asado_participants` and `closed` in `asados`, both part of the normal save.
+- The server runs `web/logic.js` itself for the bill, so guest and host see the same amount.
+
 ## Security model
 
 - Sign in once per device with `APP_PASSWORD` (or `API_TOKEN` when it isn't set). The
@@ -100,7 +114,7 @@ systemctl start asado-deploy.service                  # deploy now
 - 10 wrong passwords per address (100 overall) pause sign-in for 15 minutes.
 - `api/validate.js` checks all input. Errors sent to the browser carry no details.
 
-**Before making the app public:** change `API_TOKEN` (older versions showed it to anyone
+**Before making the whole app public** (invites don't need it): change `API_TOKEN` (older versions showed it to anyone
 who could open the page), set a long `APP_PASSWORD`, limit the database's `pg_hba.conf`
 to the Docker VM, and make this repo private or accept that its history lists the old
 internal addresses.

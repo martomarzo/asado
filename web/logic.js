@@ -40,15 +40,32 @@
   // The same number without "$", for filling the price box again.
   function priceInput(n) { return n === '' || n == null ? '' : fmt(Number(n)).slice(1); }
 
+  // Whoever answered "No voy" leaves the headcount, the kilos and the split. No answer
+  // yet counts as coming.
+  const going = (state) => state.personas.filter((p) => p.rsvp !== 'no');
+
+  // An asado as the server stores it -> the state these rules work with.
+  function fromRows(a) {
+    return upgradePayments({
+      gastos: a.expenses.map((e) => ({
+        id: e.id, nombre: e.description, precio: e.price, esCarne: e.es_carne, paidBy: e.paid_by || '',
+      })),
+      personas: a.participants.map((p) => ({
+        id: p.id, personId: p.person_id, nombre: p.name, comeCarne: p.come_carne,
+        pagado: p.pagado, saldado: p.paid_amount, soyYo: p.is_host, rsvp: p.rsvp || null,
+      })),
+    });
+  }
+
   function kilos(state, grams) {
-    return state.personas.filter((p) => p.comeCarne).length * (grams || 0) / 1000;
+    return going(state).filter((p) => p.comeCarne).length * (grams || 0) / 1000;
   }
   function fmtKg(k) { return k.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' kg'; }
 
   // Round UP to whole pesos (17.82 -> 18); the epsilon absorbs float noise.
   function roundUp(n) { return Math.ceil(n - 1e-6); }
 
-  // Everyone splits the non-meat total; meat-eaters also split the meat. Whoever
+  // Everyone who comes splits the non-meat total; meat-eaters also split the meat. Whoever
   // fronted an expense is credited for it, and expenses with nobody assigned were
   // paid by the host ("Soy yo"). `balance` is what is still open with each person:
   // positive = they owe the host, negative = the host owes them.
@@ -58,8 +75,8 @@
     const ids = new Set(state.personas.map((p) => p.id));
     const total = state.gastos.reduce((s, g) => s + price(g), 0);
     const carne = state.gastos.filter((g) => g.esCarne).reduce((s, g) => s + price(g), 0);
-    const n = state.personas.length;
-    const nCarne = state.personas.filter((p) => p.comeCarne).length;
+    const n = going(state).length;
+    const nCarne = going(state).filter((p) => p.comeCarne).length;
     const base = roundUp(n ? (total - carne) / n : 0);
     const extra = roundUp(nCarne ? carne / nCarne : 0);
 
@@ -77,7 +94,7 @@
     };
     let shares = 0;
     state.personas.forEach((p) => {
-      const share = base + (p.comeCarne ? extra : 0);
+      const share = p.rsvp === 'no' ? 0 : base + (p.comeCarne ? extra : 0);
       const paid = put[p.id] || 0;
       const settled = Number(p.saldado) || 0;
       const balance = Math.round((share - paid - settled) * 100) / 100;
@@ -114,35 +131,64 @@
       while (used.has('Persona ' + i)) i++;
       nombre = 'Persona ' + i;
     }
-    return { id: uid(), personId: null, nombre, comeCarne: true, saldado: 0, soyYo: false };
+    return { id: uid(), personId: null, nombre, comeCarne: true, saldado: 0, soyYo: false, rsvp: null };
   }
 
   // Lowering only removes unnamed people that nothing depends on, last first.
   // Returns how many it could not remove.
   function setCount(state, n) {
     n = Math.max(0, Math.min(200, Math.floor(n) || 0));
-    while (state.personas.length < n) state.personas.push(newPersona(state.personas));
-    while (state.personas.length > n) {
+    while (going(state).length < n) state.personas.push(newPersona(state.personas));
+    while (going(state).length > n) {
       const payers = new Set(state.gastos.map((g) => g.paidBy));
       let i = state.personas.length - 1;
       while (i >= 0) {
         const p = state.personas[i];
-        if (isUnnamed(p) && !p.soyYo && !p.saldado && !payers.has(p.id)) break;
+        if (isUnnamed(p) && p.rsvp !== 'no' && !p.soyYo && !p.saldado && !payers.has(p.id)) break;
         i--;
       }
       if (i < 0) break;
       state.personas.splice(i, 1);
     }
-    return state.personas.length - n;
+    return going(state).length - n;
   }
 
   // One more / one fewer person without meat; prefers people not named yet.
   function shiftNoMeat(state, delta) {
     const from = delta > 0;
-    const pool = state.personas.filter((p) => p.comeCarne === from).reverse();
+    const pool = going(state).filter((p) => p.comeCarne === from).reverse();
     const p = pool.find(isUnnamed) || pool[0];
     if (p) p.comeCarne = !from;
     return !!p;
+  }
+
+  // ---- Invites ----
+  // A phone number as wa.me wants it: digits with the country code. Returns '' for empty
+  // and null when the country code is missing or it can't be a number.
+  function parsePhone(raw) {
+    const s = String(raw == null ? '' : raw).replace(/[\s().\-\u00a0\u2010-\u2015\u202a-\u202e]/g, '').replace(/^00/, '+');
+    if (!s) return '';
+    if (!/^\+[1-9]\d{7,14}$/.test(s)) return null;
+    // Argentine mobiles need a 9 after 54, which people often leave out.
+    return s.slice(1).replace(/^54(?=[1-8]\d{9}$)/, '549');
+  }
+  // Without a number WhatsApp asks which chat to send it to.
+  const waLink = (phone, text) => 'https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text);
+
+  // "domingo 4 de octubre"
+  function longDate(iso) {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '');
+  }
+  function inviteText(name, meta, url) {
+    return (name ? 'Hola ' + name + '! ' : 'Hola! ') + 'Te invito a “' + meta.name + '”' + (meta.event_date ? ', el ' + longDate(meta.event_date) : '')
+      + '. Confirmá acá si venís y cargá lo que gastes:\n' + url;
+  }
+  function billText(name, meta, balance, url) {
+    return 'Hola ' + name + '! Ya está la cuenta de “' + meta.name + '”: '
+      + (balance > CENT ? 'te toca pagar ' + fmt(balance) : balance < -CENT ? 'te tengo que devolver ' + fmt(-balance) : 'estás a mano')
+      + '. El detalle:\n' + url;
   }
 
   // ---- Merging two devices' edits ----
@@ -191,7 +237,7 @@
 
   const api = {
     CENT, DEFAULT_GRAMS, uid, esc, parsePrice, priceInput, fmt, fmtKg, kilos, split,
-    upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, merge,
+    going, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, merge,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Asado = api;

@@ -51,5 +51,24 @@ alter table asados add column if not exists version integer not null default 0;
 alter table asado_participants add column if not exists paid_amount numeric(12,2);  -- null = only `pagado` is known (older rows)
 alter table asado_participants add column if not exists is_host boolean not null default false;
 
+-- 2026-12: invites. `rsvp` is 'yes', 'no' or null (no answer yet, counts as coming).
+alter table people add column if not exists phone text not null default '';   -- digits with country code
+alter table asados add column if not exists closed boolean not null default false;   -- guests can't change anything
+alter table asados add column if not exists invite_key text;                  -- the link for the group
+alter table asado_participants add column if not exists rsvp text;
+
+-- Personal links. Not a foreign key to the participant: saving an asado rewrites its
+-- participants, and the links must survive that (app.js removes the leftover ones).
+create table if not exists invites (
+  participant_id text primary key,
+  asado_id       text not null references asados(id) on delete cascade,
+  key            text not null unique,
+  claimed        boolean not null default false,   -- answered or picked: the group link can't take it
+  sent           boolean not null default false,   -- the host opened WhatsApp with the invite
+  billed         boolean not null default false    -- ... and with the bill
+);
+create unique index if not exists idx_asados_invite_key on asados(invite_key);
+create index if not exists idx_invites_asado on invites(asado_id);
+
 create index if not exists idx_expenses_asado on expenses(asado_id);
 create index if not exists idx_participants_asado on asado_participants(asado_id);
