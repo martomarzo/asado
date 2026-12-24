@@ -139,7 +139,15 @@ button.row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent)
 .closed .btn.wide { margin-top: 12px; }
 #close-list { margin-top: 14px; }
 #d-phone .hint, #phone-skip { margin-top: 10px; }
-.actions.tight { margin-top: 0; }
+/* Sending is the point here: its buttons line up and stay on one line, changing a link is small. */
+.minor { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.minor:hover { color: var(--text); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.head h2 { margin: 0; overflow-wrap: anywhere; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.halves .btn { padding: 8px 4px; white-space: nowrap; }
+#invite-list .row > .btn { flex: none; width: 104px; padding: 8px 4px; white-space: nowrap; }
+#invite-list .row > button.btn { width: 156px; }   /* as wide as "Enviar" plus the ⋯ */
 #roster-list .row { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
 #roster-list .row input { flex: 1 0 100%; }
 @media (min-width: 480px) { #roster-list .row { flex-wrap: nowrap; } #roster-list .row input { flex: 1; } }

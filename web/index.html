@@ -183,18 +183,17 @@
   <p class="hint">“Enviar” abre el chat de esa persona con el mensaje escrito; solo falta mandarlo.</p>
   <div id="invite-list"></div>
   <section id="invite-group" hidden>
-    <h3>Link para el grupo</h3>
+    <div class="head"><h3>Link para el grupo</h3><button class="minor" data-do="invite-reset">Cambiar link</button></div>
     <p class="hint">Cada uno elige su nombre de la lista o agrega el suyo.</p>
-    <div class="actions tight"><button class="btn primary" id="invite-copy" data-do="invite-copy" aria-live="polite">Copiar link</button>
-      <button class="btn" data-do="invite-share">Compartir</button>
-      <button class="btn" data-do="invite-reset">Cambiar link</button></div>
+    <div class="halves"><button class="btn primary" id="invite-copy" data-do="invite-copy" aria-live="polite">Copiar link</button>
+      <button class="btn" data-do="invite-share">Compartir</button></div>
   </section>
-  <div class="actions"><button class="btn primary push" data-do="close">Listo</button></div>
+  <div class="actions"><button class="btn push" data-do="close">Listo</button></div>
 </dialog>
 
 <dialog id="d-phone" aria-labelledby="t-phone">
   <form data-submit="phone-save">
-    <h2 id="t-phone"></h2>
+    <div class="head"><h2 id="t-phone"></h2><button type="button" class="minor" id="phone-reset" data-do="phone-reset">Cambiar link</button></div>
     <label for="phone">Número de WhatsApp, con código de país</label>
     <input type="tel" id="phone" maxlength="30" placeholder="+54 9 11 2345 6789" autocomplete="off" aria-describedby="phone-error">
     <p class="error" id="phone-error" role="alert"></p>
@@ -202,7 +201,6 @@
     <p class="hint">Se guarda una sola vez, en “Mis personas”. Los invitados nunca lo ven.</p>
     <a class="btn wide" id="phone-skip" data-do="invite-sent" target="_blank" rel="noopener noreferrer">Mandar sin guardar el número</a>
     <div class="actions">
-      <button type="button" class="btn danger wide" id="phone-reset" data-do="phone-reset">Cambiar su link</button>
       <button type="button" class="btn push" data-do="close">Cancelar</button>
       <button class="btn primary">Guardar</button>
     </div>
