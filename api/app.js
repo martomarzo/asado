@@ -161,17 +161,20 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
         );
       }
 
-      const before = await client.query('select id, rsvp from asado_participants where asado_id = $1', [id]);
-      const answers = new Map(before.rows.map((p) => [p.id, p.rsvp]));
+      // What an older page doesn't send stays as it was.
+      const before = await client.query('select id, rsvp, plus, plus_veg, plus_places from asado_participants where asado_id = $1', [id]);
+      const stored = new Map(before.rows.map((p) => [p.id, p]));
+      const kept = (p, field, none) => (p[field] === undefined ? stored.get(p.id)?.[field] ?? none : p[field]);
       await client.query('delete from asado_participants where asado_id = $1', [id]);
       for (const [i, p] of a.participants.entries()) {
+        const plus = kept(p, 'plus', 0);
         // The subselect drops links to roster people that were deleted meanwhile.
         await client.query(
           `insert into asado_participants
-             (id, asado_id, person_id, name, come_carne, pagado, paid_amount, is_host, rsvp, position)
-           values ($1, $2, (select id from people where id = $3), $4, $5, $6, $7, $8, $9, $10)`,
+             (id, asado_id, person_id, name, come_carne, pagado, paid_amount, is_host, rsvp, position, plus, plus_veg, plus_places)
+           values ($1, $2, (select id from people where id = $3), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
           [p.id, id, p.person_id, p.name, p.come_carne, p.pagado, p.paid_amount, p.is_host,
-            p.rsvp === undefined ? answers.get(p.id) ?? null : p.rsvp, i]
+            kept(p, 'rsvp', null), i, plus, Math.min(plus, kept(p, 'plus_veg', 0)), Math.min(plus, kept(p, 'plus_places', 0))]
         );
       }
       // Removed people's links stop working; reopening means the bills go out again.

@@ -73,9 +73,9 @@ test('a guest answers and manages only their own gastos', async () => {
   const inv = await party('b', [P('b0', 'Yo', { is_host: true }), P('b1', 'Juan'), P('b2', 'Caro')], { expenses: [{ id: 'be', description: 'Secreto', price: 900, paid_by: 'b2' }] });
   const juan = inv.people.b1.key;
   let r = await as(juan, 'GET', '');
-  assert.deepEqual(r.data, { kind: 'person', asado: { name: 'Asado b', event_date: null, closed: false }, bill: null, me: { name: 'Juan', rsvp: null, come_carne: true }, expenses: [], going: [] });
+  assert.deepEqual(r.data, { kind: 'person', asado: { name: 'Asado b', event_date: null, closed: false }, bill: null, me: { name: 'Juan', rsvp: null, come_carne: true, plus: 0, plus_veg: 0 }, expenses: [], going: [] });
   r = await as(juan, 'PUT', '/me', { rsvp: 'yes', come_carne: false, name: 'Hacker', is_host: true });
-  assert.deepEqual(r.data.me, { name: 'Juan', rsvp: 'yes', come_carne: false });
+  assert.deepEqual(r.data.me, { name: 'Juan', rsvp: 'yes', come_carne: false, plus: 0, plus_veg: 0 });
   await as(juan, 'PUT', '/expenses/x1', { description: 'Hielo', price: 1500, paid_by: 'b2' });
   r = await as(juan, 'PUT', '/expenses/x1', { description: 'Hielo', price: 2000.5, es_carne: true });
   assert.deepEqual(r.data.expenses, [{ id: 'x1', description: 'Hielo', price: 2000.5, es_carne: true }]);
@@ -134,8 +134,8 @@ test('closing locks guests and shows each their bill; reopening unlocks', async 
   await saveBack('f', () => ({ closed: true }));
   assert.equal((await own('GET', '/api/asados')).data.find((a) => a.id === 'f').closed, true, 'the list tells which are closed');
   // 3600 between the 3 who came
-  assert.deepEqual((await as(inv.people.f1.key, 'GET', '')).data.bill, { share: 1200, put: 600, settled: 0, balance: 600 });
-  assert.deepEqual((await as(inv.people.f2.key, 'GET', '')).data.bill, { share: 1200, put: 0, settled: 0, balance: 1200 });
+  assert.deepEqual((await as(inv.people.f1.key, 'GET', '')).data.bill, { share: 1200, put: 600, settled: 0, balance: 600, heads: 1 });
+  assert.deepEqual((await as(inv.people.f2.key, 'GET', '')).data.bill, { share: 1200, put: 0, settled: 0, balance: 1200, heads: 1 });
   assert.equal((await as(inv.people.f3.key, 'GET', '')).data.bill.balance, 0);
   for (const [m, p, b] of [['PUT', '/me', { rsvp: 'no', come_carne: true }], ['PUT', '/expenses/fy', { price: 5 }], ['DELETE', '/expenses/fx']]) {
     assert.deepEqual((await as(inv.people.f1.key, m, p, b)).data, { error: 'closed' }, m + p);
@@ -157,6 +157,24 @@ test('host and guests can edit at once', async () => {
   assert.equal((await own('PUT', '/api/asados/g', old)).status, 200);
   assert.equal((await read('g')).participants[0].rsvp, 'yes');
   assert.equal((await as(inv.people.g1.key, 'GET', '')).status, 200, 'links survive a save');
+});
+
+test('a guest brings people: they count, pay and take free places', async () => {
+  const inv = await party('k', [P('k0', 'Yo', { is_host: true }), P('k1', 'Juan'), P('k2', 'Caro'), P('k3', 'Persona 1')], { expenses: [{ id: 'ke', price: 5000 }] });
+  const juan = inv.people.k1.key, me = (o) => as(juan, 'PUT', '/me', { rsvp: 'yes', come_carne: true, ...o });
+  assert.deepEqual((await me({ plus: 2, plus_veg: 1 })).data.me, { name: 'Juan', rsvp: 'yes', come_carne: true, plus: 2, plus_veg: 1 });
+  assert.deepEqual((await read('k')).participants.map((p) => [p.name, p.plus, p.plus_veg, p.plus_places]), [['Yo', 0, 0, 0], ['Juan', 2, 1, 1], ['Caro', 0, 0, 0]]);
+  // Pages from before this keep it: the guest's and the host's.
+  assert.equal((await me({})).data.me.plus, 2);
+  await saveBack('k', (a) => ({ participants: a.participants.map(({ plus, plus_veg, plus_places, ...p }) => p) }));
+  assert.deepEqual((await as(juan, 'GET', '')).data.me.plus, 2);
+  assert.deepEqual((await as(inv.people.k2.key, 'GET', '')).data.going, ['Juan +2']);
+  await saveBack('k', () => ({ closed: true }));
+  assert.deepEqual((await as(juan, 'GET', '')).data.bill, { share: 3000, put: 0, settled: 0, balance: 3000, heads: 3 });
+  await saveBack('k', () => ({ closed: false }));
+  await me({ plus: 0 });
+  assert.deepEqual((await read('k')).participants.map((p) => [p.name, p.plus, p.plus_veg]), [['Yo', 0, 0], ['Juan', 0, 0], ['Caro', 0, 0], ['Persona 1', 0, 0]]);
+  for (const bad of [{ plus: 11 }, { plus: -1 }, { plus: 1.5 }, { plus: '2' }, { plus: null }]) assert.equal((await me(bad)).status, 400, JSON.stringify(bad));
 });
 
 test('changed links, removed people and deleted asados lose access', async () => {

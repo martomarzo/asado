@@ -43,6 +43,13 @@
   // Whoever answered "No voy" leaves the headcount, the kilos and the split. No answer
   // yet counts as coming.
   const going = (state) => state.personas.filter((p) => p.rsvp !== 'no');
+  // A person can bring others (`plus`, of whom `plusVeg` don't eat meat). They have no name
+  // or bill of their own: whoever brings them counts and pays for all.
+  const MAX_PLUS = 10;
+  const heads = (p) => (p.rsvp === 'no' ? 0 : 1 + (p.plus || 0));
+  const eaters = (p) => (p.rsvp === 'no' ? 0 : (p.comeCarne ? 1 : 0) + (p.plus || 0) - (p.plusVeg || 0));
+  const sum = (list, of) => list.reduce((n, x) => n + of(x), 0);
+  const headcount = (state) => sum(state.personas, heads);
 
   // An asado as the server stores it -> the state these rules work with.
   function fromRows(a) {
@@ -53,12 +60,13 @@
       personas: a.participants.map((p) => ({
         id: p.id, personId: p.person_id, nombre: p.name, comeCarne: p.come_carne,
         pagado: p.pagado, saldado: p.paid_amount, soyYo: p.is_host, rsvp: p.rsvp || null,
+        plus: p.plus || 0, plusVeg: p.plus_veg || 0, plusPlaces: p.plus_places || 0,
       })),
     });
   }
 
   function kilos(state, grams) {
-    return going(state).filter((p) => p.comeCarne).length * (grams || 0) / 1000;
+    return sum(state.personas, eaters) * (grams || 0) / 1000;
   }
   function fmtKg(k) { return k.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' kg'; }
 
@@ -75,8 +83,8 @@
     const ids = new Set(state.personas.map((p) => p.id));
     const total = state.gastos.reduce((s, g) => s + price(g), 0);
     const carne = state.gastos.filter((g) => g.esCarne).reduce((s, g) => s + price(g), 0);
-    const n = going(state).length;
-    const nCarne = going(state).filter((p) => p.comeCarne).length;
+    const n = headcount(state);
+    const nCarne = sum(state.personas, eaters);
     const base = roundUp(n ? (total - carne) / n : 0);
     const extra = roundUp(nCarne ? carne / nCarne : 0);
 
@@ -94,7 +102,7 @@
     };
     let shares = 0;
     state.personas.forEach((p) => {
-      const share = p.rsvp === 'no' ? 0 : base + (p.comeCarne ? extra : 0);
+      const share = heads(p) * base + eaters(p) * extra;
       const paid = put[p.id] || 0;
       const settled = Number(p.saldado) || 0;
       const balance = Math.round((share - paid - settled) * 100) / 100;
@@ -131,26 +139,44 @@
       while (used.has('Persona ' + i)) i++;
       nombre = 'Persona ' + i;
     }
-    return { id: uid(), personId: null, nombre, comeCarne: true, saldado: 0, soyYo: false, rsvp: null };
+    return { id: uid(), personId: null, nombre, comeCarne: true, saldado: 0, soyYo: false, rsvp: null, plus: 0, plusVeg: 0, plusPlaces: 0 };
+  }
+
+  // Unnamed places nothing depends on, last first.
+  function freePlaces(state) {
+    const payers = new Set(state.gastos.map((g) => g.paidBy));
+    return state.personas.filter((p) => isUnnamed(p) && p.rsvp !== 'no' && !p.soyYo && !p.saldado && !p.plus && !payers.has(p.id)).reverse();
+  }
+
+  // How many someone brings. Each one takes an unnamed place if there is one, so the total
+  // stays; `plusPlaces` remembers how many were taken, to give them back when lowered.
+  function setPlus(state, p, n) {
+    n = Math.max(0, Math.min(MAX_PLUS, Math.floor(n) || 0));
+    let taken = p.plusPlaces || 0;
+    for (let i = p.plus || 0; i < n; i++) {
+      const free = freePlaces(state).filter((x) => x !== p);
+      const place = free.find((x) => x.comeCarne) || free[0];
+      if (!place) break;
+      state.personas.splice(state.personas.indexOf(place), 1);
+      taken++;
+    }
+    for (; taken > n; taken--) state.personas.push(newPersona(state.personas));
+    p.plus = n;
+    p.plusVeg = Math.min(p.plusVeg || 0, n);
+    p.plusPlaces = taken;
   }
 
   // Lowering only removes unnamed people that nothing depends on, last first.
   // Returns how many it could not remove.
   function setCount(state, n) {
     n = Math.max(0, Math.min(200, Math.floor(n) || 0));
-    while (going(state).length < n) state.personas.push(newPersona(state.personas));
-    while (going(state).length > n) {
-      const payers = new Set(state.gastos.map((g) => g.paidBy));
-      let i = state.personas.length - 1;
-      while (i >= 0) {
-        const p = state.personas[i];
-        if (isUnnamed(p) && p.rsvp !== 'no' && !p.soyYo && !p.saldado && !payers.has(p.id)) break;
-        i--;
-      }
-      if (i < 0) break;
-      state.personas.splice(i, 1);
+    while (headcount(state) < n) state.personas.push(newPersona(state.personas));
+    while (headcount(state) > n) {
+      const [place] = freePlaces(state);
+      if (!place) break;
+      state.personas.splice(state.personas.indexOf(place), 1);
     }
-    return going(state).length - n;
+    return headcount(state) - n;
   }
 
   // One more / one fewer person without meat; prefers people not named yet.
@@ -158,8 +184,11 @@
     const from = delta > 0;
     const pool = going(state).filter((p) => p.comeCarne === from).reverse();
     const p = pool.find(isUnnamed) || pool[0];
-    if (p) p.comeCarne = !from;
-    return !!p;
+    if (p) { p.comeCarne = !from; return true; }
+    // Everybody on the list is done: go on with those they bring.
+    const q = going(state).find((x) => (from ? (x.plus || 0) > (x.plusVeg || 0) : x.plusVeg > 0));
+    if (q) q.plusVeg = (q.plusVeg || 0) + (from ? 1 : -1);
+    return !!q;
   }
 
   // ---- Invites ----
@@ -185,8 +214,8 @@
     return (name ? 'Hola ' + name + '! ' : 'Hola! ') + 'Te invito a “' + meta.name + '”' + (meta.event_date ? ', el ' + longDate(meta.event_date) : '')
       + '. Confirmá acá si venís y cargá lo que gastes:\n' + url;
   }
-  function billText(name, meta, balance, url) {
-    return 'Hola ' + name + '! Ya está la cuenta de “' + meta.name + '”: '
+  function billText(name, meta, balance, url, count) {
+    return 'Hola ' + name + '! Ya está la cuenta de “' + meta.name + '”' + (count > 1 ? ' (son ' + count + ')' : '') + ': '
       + (balance > CENT ? 'te toca pagar ' + fmt(balance) : balance < -CENT ? 'te tengo que devolver ' + fmt(-balance) : 'estás a mano')
       + '. El detalle:\n' + url;
   }
@@ -245,7 +274,7 @@
 
   const api = {
     CENT, DEFAULT_GRAMS, uid, esc, parsePrice, priceInput, fmt, fmtKg, kilos, split,
-    going, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, sortAsados, merge,
+    going, heads, headcount, setPlus, MAX_PLUS, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, sortAsados, merge,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Asado = api;

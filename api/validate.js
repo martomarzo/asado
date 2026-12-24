@@ -79,7 +79,11 @@ export function parseRsvp(body) {
   const b = object(body, 'body');
   if (b.rsvp !== 'yes' && b.rsvp !== 'no') throw new invalid('rsvp');
   if (typeof b.come_carne !== 'boolean') throw new invalid('come_carne');
-  return { rsvp: b.rsvp, come_carne: b.come_carne };
+  return { rsvp: b.rsvp, come_carne: b.come_carne, plus: few(b.plus, 'plus'), plus_veg: few(b.plus_veg, 'plus_veg') };
+}
+// How many someone brings. undefined = not sent (an older page): keep what is stored.
+function few(v, field) {
+  return v === undefined ? undefined : whole(v, field, 10);
 }
 export function parseGuestExpense(body) {
   const b = object(body, 'body');
@@ -128,6 +132,9 @@ export function parseAsado(body) {
       paid_amount: p.paid_amount == null ? null : money(p.paid_amount, 'participants.paid_amount', -MAX_MONEY),
       is_host: flag(p.is_host, 'participants.is_host'),
       rsvp: answer(p.rsvp),
+      plus: few(p.plus, 'participants.plus'),
+      plus_veg: few(p.plus_veg, 'participants.plus_veg'),
+      plus_places: few(p.plus_places, 'participants.plus_places'),
     })),
   };
 }

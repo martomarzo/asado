@@ -47,7 +47,9 @@ uses `node:22-alpine`.
 - **asados**: `id`, `name`, `event_date`, `grams`, `closed`, `invite_key`, `version`, timestamps
 - **expenses**: `id`, `asado_id`→asados, `description`, `price`, `es_carne`, `paid_by`, `position`
 - **asado_participants**: `id`, `asado_id`→asados, `person_id`→people (nullable, the
-  roster link), `name`, `come_carne`, `pagado`, `paid_amount`, `is_host`, `rsvp`, `position`
+  roster link), `name`, `come_carne`, `pagado`, `paid_amount`, `is_host`, `rsvp`, `position`,
+  `plus` (people they bring), `plus_veg` (of them, without meat), `plus_places` (unnamed
+  places those took, given back when lowered)
 - **invites**: `participant_id`, `asado_id`→asados, `key`, `claimed`, `sent`, `billed`
 
 Primary keys are **client-supplied text ids** (frontend already generates them), so

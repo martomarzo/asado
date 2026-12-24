@@ -132,6 +132,33 @@ test('invite messages carry the link intact', () => {
   assert.match(L.billText('Juan', meta, 0, url), /estás a mano\./);
 });
 
+test('whoever brings people counts and pays for all of them', () => {
+  const s = { gastos: [spend('carne', 5000, { esCarne: true }), spend('pan', 600)], personas: [person('yo', { soyYo: true }), person('juan', { plus: 2, plusVeg: 1 }), person('leo', { comeCarne: false, plus: 1 }), person('mia', { rsvp: 'no', plus: 3 })] };
+  const r = L.split(s);
+  assert.deepEqual([r.n, r.nCarne, r.people.juan.share, r.people.leo.share, r.people.mia.share], [6, 4, 3 * 100 + 2 * 1250, 2 * 100 + 1250, 0]);
+  assert.equal(L.kilos(s, 500), 2);
+  assert.equal(Object.values(r.people).reduce((t, p) => t + p.share, 0), 5600);
+});
+
+test('people brought along take free places and give them back', () => {
+  const s = { gastos: [], personas: [person('juan')] };
+  L.setCount(s, 3);
+  s.personas[2].comeCarne = false;
+  L.setPlus(s, s.personas[0], 1);
+  assert.deepEqual([L.headcount(s), s.personas.length, s.personas[1].comeCarne], [3, 2, false], 'the one without meat stays');
+  L.setPlus(s, s.personas[0], 4);
+  assert.deepEqual([L.headcount(s), s.personas.length], [5, 1]);
+  L.setPlus(s, s.personas[0], 0);
+  assert.deepEqual([L.headcount(s), s.personas.length], [3, 3]);
+  L.setPlus(s, s.personas[0], 99);
+  assert.equal(s.personas[0].plus, L.MAX_PLUS);
+  assert.equal(L.setCount(s, 5), 6, 'lowering the count never removes them');
+  while (L.shiftNoMeat(s, 1)); 
+  assert.equal(L.split(s).nCarne, 0);
+  while (L.shiftNoMeat(s, -1));
+  assert.equal(L.split(s).nCarne, 11);
+});
+
 test('asados are listed by date, closed ones apart at the end', () => {
   const a = (id, event_date, closed) => ({ id, event_date, closed });
   const list = [a('new', null), a('c1', '2026-01-10', true), a('feb', '2027-02-01', false), a('c2', '2026-05-10', true), a('jan', '2027-01-05', false), a('c0', null, true), a('old', null)];

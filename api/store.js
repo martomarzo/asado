@@ -15,7 +15,8 @@ export function rules(webDir) {
   return () => {
     const { mtimeMs } = fs.statSync(file);
     if (!loaded || mtimeMs !== stamp) {
-      const context = vm.createContext({});
+      // It makes ids for new places with crypto.
+      const context = vm.createContext({ crypto: crypto.webcrypto });
       vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
       loaded = context.Asado;
       stamp = mtimeMs;
@@ -47,7 +48,7 @@ export async function readAsado(db, id) {
     `select id, description, price::float8 as price, es_carne, paid_by
      from expenses where asado_id = $1 order by position`, [id]);
   const participants = await db.query(
-    `select id, person_id, name, come_carne, pagado, paid_amount::float8 as paid_amount, is_host, rsvp
+    `select id, person_id, name, come_carne, pagado, paid_amount::float8 as paid_amount, is_host, rsvp, plus, plus_veg, plus_places
      from asado_participants where asado_id = $1 order by position`, [id]);
   return { ...a.rows[0], expenses: expenses.rows, participants: participants.rows };
 }

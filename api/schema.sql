@@ -57,6 +57,11 @@ alter table asados add column if not exists closed boolean not null default fals
 alter table asados add column if not exists invite_key text;                  -- the link for the group
 alter table asado_participants add column if not exists rsvp text;
 
+-- 2026-12: people someone brings along. They count and pay through that person.
+alter table asado_participants add column if not exists plus integer not null default 0;
+alter table asado_participants add column if not exists plus_veg integer not null default 0;     -- of them, how many don't eat meat
+alter table asado_participants add column if not exists plus_places integer not null default 0;  -- unnamed places they took, given back when lowered
+
 -- Personal links. Not a foreign key to the participant: saving an asado rewrites its
 -- participants, and the links must survive that (app.js removes the leftover ones).
 create table if not exists invites (

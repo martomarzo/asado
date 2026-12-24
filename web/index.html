@@ -159,12 +159,26 @@
 <dialog id="d-persona" aria-labelledby="t-persona">
   <form data-submit="persona-save">
     <h2 id="t-persona">Persona</h2>
+    <div class="server-only" id="p-answer"><div class="choice" role="group" aria-label="¿Viene?">
+      <button type="button" id="p-yes" data-do="p-rsvp" data-v="yes">Viene</button><button type="button" id="p-no" data-do="p-rsvp" data-v="no">No viene</button></div></div>
+    <p class="hint" id="p-note" role="status"></p>
+    <div class="fold" id="p-more"><div>
+      <div class="row"><span class="grow">Come carne</span><span class="seg" role="group" aria-label="Come carne">
+        <button type="button" id="p-meat" data-do="p-meat" data-v="yes">Sí</button><button type="button" id="p-veg" data-do="p-meat" data-v="no">No</button></span></div>
+      <button type="button" class="btn wide bring" id="p-bring" data-do="p-plus" data-n="1">Viene con alguien</button>
+      <div class="fold" id="p-group"><div>
+        <div class="row"><span class="grow">Acompañantes</span><span class="stepper">
+          <button type="button" class="toggle" id="p-plus-less" data-do="p-plus" data-n="-1" aria-label="Un acompañante menos">−</button><b id="p-plus" aria-live="polite"></b>
+          <button type="button" class="toggle" id="p-plus-more" data-do="p-plus" data-n="1" aria-label="Un acompañante más">+</button></span></div>
+        <div class="row"><span class="grow">De ellos, sin carne</span><span class="stepper">
+          <button type="button" class="toggle" id="p-pveg-less" data-do="p-pveg" data-n="-1" aria-label="Uno menos sin carne">−</button><b id="p-pveg" aria-live="polite"></b>
+          <button type="button" class="toggle" id="p-pveg-more" data-do="p-pveg" data-n="1" aria-label="Uno más sin carne">+</button></span></div>
+      </div></div>
+    </div></div>
+    <section id="p-invite" hidden></section>
     <label for="p-name">Nombre</label>
     <input type="text" id="p-name" maxlength="200" list="roster-names" autocomplete="off">
-    <label class="check"><input type="checkbox" id="p-carne"> Come carne</label>
     <label class="check"><input type="checkbox" id="p-host"> Soy yo (el que organiza y cobra)</label>
-    <div class="server-only"><label for="p-rsvp">Asistencia</label>
-      <select id="p-rsvp"><option value="">Sin responder (cuenta como que viene)</option><option value="yes">Viene</option><option value="no">No viene</option></select></div>
     <label class="check" id="p-save-row"><input type="checkbox" id="p-save"> Guardar en mis personas</label>
     <div class="actions">
       <button type="button" class="btn danger" data-do="persona-delete">Borrar</button>
@@ -186,14 +200,15 @@
 
 <dialog id="d-invite" aria-labelledby="t-invite">
   <h2 id="t-invite">Invitar</h2>
-  <p class="hint">“Enviar” abre el chat de esa persona con el mensaje escrito; solo falta mandarlo.</p>
-  <div id="invite-list"></div>
   <section id="invite-group" hidden>
     <div class="head"><h3>Link para el grupo</h3><button class="minor" data-do="invite-reset">Cambiar link</button></div>
     <p class="hint">Cada uno elige su nombre de la lista o agrega el suyo.</p>
     <div class="halves"><button class="btn primary" id="invite-copy" data-do="invite-copy" aria-live="polite">Copiar link</button>
       <button class="btn" data-do="invite-share">Compartir</button></div>
+    <h3>Uno por uno</h3>
   </section>
+  <p class="hint">“Enviar” abre el chat de esa persona con el mensaje escrito; solo falta mandarlo.</p>
+  <div id="invite-list"></div>
   <div class="actions"><button class="btn push" data-do="close">Listo</button></div>
 </dialog>
 

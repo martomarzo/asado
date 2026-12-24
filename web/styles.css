@@ -161,14 +161,37 @@ button.row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent)
 .guest h2 { margin-top: 30px; }
 .problem .btn { margin-top: 18px; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.guest .choice button { min-height: 104px; font: 400 28px/1 "Alfa Slab One", Rockwell, serif; }
 .choice button { min-height: 60px; padding: 6px; border-radius: 10px; border: 2px solid var(--edge); background: var(--surface); font-size: 18px; font-weight: 700; }
-.choice + .choice { margin-top: 8px; }
-.choice + .choice button { min-height: 48px; font-size: 16px; font-weight: 600; }
 .choice [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on); }
 .guest .said { margin-top: 10px; min-height: 1.5em; }
 .guest dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 0; }
 .guest dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .guest #list + .btn { margin-top: 14px; }
+
+/* A small yes/no, and rows that open and close */
+.seg { display: flex; flex: none; }
+.seg button { min-width: 54px; min-height: 44px; border: 1px solid var(--edge); background: none; color: var(--muted); font-size: 15px; }
+.seg button:first-child { border-radius: 8px 0 0 8px; }
+.seg button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.seg [aria-pressed="true"] { background: var(--line); color: var(--text); font-weight: 700; }
+.fold { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .28s ease, opacity .28s ease, visibility .28s; }
+.fold[data-open="true"] { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.fold > div { min-height: 0; overflow: hidden; margin: 0 -5px; padding: 0 5px; }
+@media (prefers-reduced-motion: reduce) { .fold { transition: none; } }
+.bring { margin: 12px 0 5px; }
+.stepper b { min-width: 1.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper button:disabled { opacity: .4; cursor: default; }
+#gente-list .row { min-height: 68px; }
+#gente-list .row input { width: 100%; min-height: 40px; }
+#gente-list .grow small { padding-left: 7px; }
+#gente-list small.yes { font-size: 15px; }
+.row small.no { color: var(--bad); font-weight: 700; font-size: 15px; }
+.plus { color: var(--accent); font-weight: 700; white-space: nowrap; }
+#p-note { margin: 10px 0 2px; }
+#p-invite .btn { margin-top: 8px; }
+#invite-group { margin-top: 4px; padding-top: 0; border: 0; }
+#invite-group > h3 { margin-top: 24px; }
 
 /* Dialogs */
 dialog {

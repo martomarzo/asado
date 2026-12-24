@@ -13,7 +13,12 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
   500 or any other), saved with each asado.
 - Names link to people saved in "Mis personas". Anyone new you name is saved there on their
   own, with their meat preference. People who add themselves from the group link are not.
-- ⋯ next to a name: rename, carne / sin carne, attendance, "Soy yo", remove.
+- The list shows who is coming: ✓ Viene, Sin responder or No viene, with carne in small text.
+- ⋯ next to a name opens everything about that person: Viene / No viene, whether they eat
+  meat, who they bring, their WhatsApp number and invite, name, "Soy yo", remove.
+- **"Viene con alguien"**: up to 10 people without a name, and how many of them don't eat
+  meat. They show as "+2", count for the headcount, the kilos and the split, and whoever
+  brings them pays for all. They take free "Persona N" places, and give them back if lowered.
 
 ### Gastos
 - Description, price ("45.000" is forty-five thousand), whether it is meat, and who paid.
@@ -46,7 +51,8 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 
 - A **personal link** already knows who they are. With the **group link** they pick their name
   or add it; that phone is remembered. A name can only be taken once.
-- They answer Voy / No voy, choose carne / sin carne, and add, edit or delete **their own**
+- They answer Voy / No voy first; then whether they eat meat and, with "Voy con alguien",
+  how many they bring and how many of those don't eat meat. They can also add, edit or delete **their own**
   gastos. Nothing else can be changed.
 - "No voy" leaves the kilos and the split; what they spent is still credited. No answer counts
   as coming.

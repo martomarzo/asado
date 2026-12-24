@@ -54,13 +54,13 @@ export function createGuestApp({ pool, webDir, now = Date.now }) {
     let bill = null;
     if (a.closed) {
       const { share, put, settled, balance } = rules().split(rules().fromRows(a)).people[id];
-      bill = { share, put, settled, balance };
+      bill = { share, put, settled, balance, heads: me.rsvp === 'no' ? 0 : 1 + me.plus };
     }
     return {
       kind: 'person', asado: header(a), bill,
-      me: { name: me.name, rsvp: me.rsvp, come_carne: me.come_carne },
+      me: { name: me.name, rsvp: me.rsvp, come_carne: me.come_carne, plus: me.plus, plus_veg: me.plus_veg },
       expenses: a.expenses.filter((e) => e.paid_by === id).map(({ paid_by, ...e }) => e),
-      going: a.participants.filter((p) => p.rsvp === 'yes' && p.id !== id && !unnamed(p)).map((p) => p.name),
+      going: a.participants.filter((p) => p.rsvp === 'yes' && p.id !== id && !unnamed(p)).map((p) => p.name + (p.plus ? ' +' + p.plus : '')),
     };
   }
 
@@ -106,7 +106,7 @@ export function createGuestApp({ pool, webDir, now = Date.now }) {
       if (a.participants.some((p) => p.name.trim().toLowerCase() === low)) throw new Refused(409, 'name_exists');
       const payers = new Set(a.expenses.map((e) => e.paid_by));
       const free = a.participants.find((p) => unnamed(p) && !p.is_host && p.rsvp !== 'no'
-        && !p.pagado && !p.paid_amount && !payers.has(p.id) && !invites.has(p.id));
+        && !p.pagado && !p.paid_amount && !p.plus && !payers.has(p.id) && !invites.has(p.id));
       if (free) {
         id = free.id;
         await db.query('update asado_participants set name = $2, person_id = null where id = $1', [id, name]);
@@ -127,8 +127,26 @@ export function createGuestApp({ pool, webDir, now = Date.now }) {
   }));
 
   app.put('/api/invite/me', change('person', async (db, a, me, req) => {
-    const { rsvp, come_carne } = parseRsvp(req.body);
-    await db.query('update asado_participants set rsvp = $2, come_carne = $3 where id = $1', [me, rsvp, come_carne]);
+    const { rsvp, come_carne, plus, plus_veg } = parseRsvp(req.body);
+    const state = rules().fromRows(a);
+    const p = state.personas.find((x) => x.id === me);
+    if (plus !== undefined && plus !== p.plus) {      // may take or give back unnamed places
+      rules().setPlus(state, p, plus);
+      const left = new Set(state.personas.map((x) => x.id)), had = new Set(a.participants.map((x) => x.id));
+      const gone = a.participants.filter((x) => !left.has(x.id)).map((x) => x.id);
+      for (const id of gone) {
+        await db.query('delete from asado_participants where id = $1 and asado_id = $2', [id, a.id]);
+        await db.query('delete from invites where participant_id = $1 and asado_id = $2', [id, a.id]);
+      }
+      for (const x of state.personas.filter((y) => !had.has(y.id))) {
+        await db.query(
+          `insert into asado_participants (id, asado_id, name, paid_amount, position)
+           values ($1, $2, $3, 0, (select coalesce(max(position), -1) + 1 from asado_participants where asado_id = $2))`,
+          [x.id, a.id, x.nombre]);
+      }
+    }
+    await db.query('update asado_participants set rsvp = $2, come_carne = $3, plus = $4, plus_veg = $5, plus_places = $6 where id = $1',
+      [me, rsvp, come_carne, p.plus, Math.min(p.plus, plus_veg ?? p.plusVeg), p.plusPlaces]);
     await db.query('update invites set claimed = true where participant_id = $1', [me]);
   }));
 

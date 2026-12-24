@@ -4,6 +4,15 @@ What changed for people using the Asado calculator, newest first.
 
 ## 2026-12-24
 
+- **Someone can bring people you don't know.** In ⋯ next to a name, "Viene con alguien" sets
+  how many (up to 10) and how many of them don't eat meat. They show as "+2", count for the
+  headcount, the kilos and the split, and whoever brings them gets one bill for everybody.
+- **Guests can say it themselves**: after "Voy", their link has a "Voy con alguien" button.
+  "Voy" and "No voy" are now the main thing on that page.
+- **Everything about a person is in one window** (⋯): whether they come, who they bring, their
+  WhatsApp number, sending the invite and copying their link. The list now shows who is
+  coming; changing carne / sin carne moved to that window.
+- In "Invitar por WhatsApp", the group link is now at the top.
 - **Invite people by WhatsApp.** "Invitar por WhatsApp" in Gente opens the chat with each
   person and the message already written; you just press send. "Agregar número" saves each
   number once, in "Mis personas". There is also one link for the whole group,

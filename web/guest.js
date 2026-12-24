@@ -59,6 +59,7 @@
       key = k;
       try {
         data = await api('GET', '');
+        real = data.me ? { ...data.me } : null;
         failed = '';
         render();
         view('guest');
@@ -74,13 +75,39 @@
   }
 
   // ---- Drawing ----
+  // The page is only rebuilt when its contents change; the message line is updated apart, so
+  // that saving doesn't cut short the rows that are opening.
+  let drawn = '';
   function render() {
-    const focus = document.activeElement && document.activeElement.id;
     const a = data.asado;
-    $('guest').innerHTML = `<h1>${esc(a.name)}</h1>${a.event_date ? `<p class="when">${esc(L.longDate(a.event_date))}</p>` : ''}
+    const html = `<h1>${esc(a.name)}</h1>${a.event_date ? `<p class="when">${esc(L.longDate(a.event_date))}</p>` : ''}
       ${data.kind === 'group' ? groupHtml(a) : personHtml(a)}`;
+    if (html !== drawn) {
+      const focus = document.activeElement && document.activeElement.id;
+      const was = Object.fromEntries([...document.querySelectorAll('#guest .fold')].map((f) => [f.id, f.dataset.open]));
+      $('guest').innerHTML = html;
+      drawn = html;
+      // Start from how each row was, so that opening and closing is animated.
+      const moved = [...document.querySelectorAll('#guest .fold')].filter((f) => was[f.id] && was[f.id] !== f.dataset.open);
+      moved.forEach((f) => { f.dataset.open = was[f.id]; });
+      if (moved.length) { void $('guest').offsetHeight; moved.forEach((f) => { f.dataset.open = String(was[f.id] !== 'true'); }); }
+      const next = { bring: 'plus-more', 'plus-less': 'bring' }[focus];
+      const to = [focus, next].map((id) => id && $(id)).find((el) => el && !el.disabled && !el.closest('.fold[data-open="false"]'));
+      // A row that is just opening can't take the focus until it starts to show.
+      if (to && moved.some((f) => f.contains(to))) setTimeout(() => { if (to.isConnected) to.focus({ preventScroll: true }); }, 60);
+      else if (to) to.focus({ preventScroll: true });
+    }
+    if ($('said')) {
+      $('said').textContent = failed || said || answered();
+      $('said').className = 'said ' + (failed ? 'error' : 'hint');
+    }
     document.title = a.name;
-    if (focus && $(focus)) $(focus).focus();
+  }
+  function answered() {
+    const { rsvp, plus } = data.me;
+    if (rsvp === 'no') return 'Listo, avisado. Si cambiás de idea, tocá “Voy”.';
+    if (rsvp !== 'yes') return '';
+    return plus ? `Listo, contamos con ustedes ${plus + 1}. La cuenta te llega por los ${plus + 1}.` : 'Listo, contamos con vos.';
   }
 
   function groupHtml(a) {
@@ -99,7 +126,7 @@
     const text = fmt(Math.abs(b.balance));
     const title = b.balance > L.CENT ? 'Tenés que pagar' : b.balance < -L.CENT ? 'Te devuelven' : 'Estás a mano';
     return `<div class="sum" role="status"><span>${title}</span><b class="${text.length > 8 ? 'long' : ''}">${b.balance ? esc(text) : '✓'}</b></div>
-      <dl><dt>Te toca</dt><dd>${esc(fmt(b.share))}</dd>
+      <dl><dt>Te toca${b.heads > 1 ? ` (son ${b.heads})` : ''}</dt><dd>${esc(fmt(b.share))}</dd>
         ${b.put ? `<dt>Gastaste</dt><dd>${esc(fmt(b.put))}</dd>` : ''}
         ${b.settled > 0 ? `<dt>Ya pagaste</dt><dd>${esc(fmt(b.settled))}</dd>` : b.settled < 0 ? `<dt>Ya te devolvieron</dt><dd>${esc(fmt(-b.settled))}</dd>` : ''}</dl>`;
   }
@@ -107,11 +134,22 @@
   function personHtml(a) {
     const { me, expenses, going, bill } = data;
     const option = (id, on, text) => `<button id="${id}" data-do="${id}" aria-pressed="${on}">${text}</button>`;
+    const plus = me.plus || 0, veg = me.plus_veg || 0;
+    const step = (id, text, n, less, more, max) => `<div class="row"><span class="grow">${text}</span><span class="stepper">
+      <button class="toggle" id="${id}-less" data-do="${id}" data-n="-1" aria-label="${less}" ${n <= 0 ? 'disabled' : ''}>−</button><b>${n}</b>
+      <button class="toggle" id="${id}-more" data-do="${id}" data-n="1" aria-label="${more}" ${n >= max ? 'disabled' : ''}>+</button></span></div>`;
     const top = bill ? `<h2>Hola, ${esc(me.name)}</h2>${billHtml(bill)}` : `
       <h2>Hola, ${esc(me.name)}. ¿Venís?</h2>
       <div class="choice" role="group" aria-label="¿Venís?">${option('yes', me.rsvp === 'yes', 'Voy')}${option('no', me.rsvp === 'no', 'No voy')}</div>
-      ${me.rsvp === 'yes' ? `<div class="choice" role="group" aria-label="¿Comés carne?">${option('meat', me.come_carne, 'Como carne')}${option('veg', !me.come_carne, 'Sin carne')}</div>` : ''}
-      <p class="said ${failed ? 'error' : 'hint'}" role="status">${esc(failed || said || { yes: 'Listo, contamos con vos.', no: 'Listo, avisado. Si cambiás de idea, tocá “Voy”.' }[me.rsvp] || '')}</p>`;
+      <p class="said hint" id="said" role="status"></p>
+      <div class="fold" id="f-more" data-open="${me.rsvp === 'yes'}"><div>
+        <div class="row"><span class="grow">Como carne</span><span class="seg" role="group" aria-label="Como carne">${option('meat', me.come_carne, 'Sí')}${option('veg', !me.come_carne, 'No')}</span></div>
+        ${plus ? '' : '<button class="btn wide bring" id="bring" data-do="plus" data-n="1">Voy con alguien</button>'}
+        <div class="fold" id="f-plus" data-open="${plus > 0}"><div>
+          ${step('plus', 'Vienen conmigo', plus, 'Uno menos', 'Uno más', L.MAX_PLUS)}
+          ${step('pveg', 'De ellos, sin carne', veg, 'Uno menos sin carne', 'Uno más sin carne', plus)}
+        </div></div>
+      </div></div>`;
     const list = expenses.map((e) => {
       const inside = `<span class="grow">${esc(e.description) || 'Sin descripción'}${e.es_carne ? '<small>Carne</small>' : ''}</span><span class="num">${esc(fmt(e.price))}</span>`;
       return bill ? `<div class="row">${inside}</div>` : `<button class="row" id="g-${esc(e.id)}" data-do="gasto" data-id="${esc(e.id)}">${inside}</button>`;
@@ -124,25 +162,36 @@
   }
 
   // ---- Actions ----
-  // One change at a time, and the page always ends up showing what the server has.
-  let busy = false;
-  async function save(method, path, body) {
-    if (busy) return false;
-    busy = true;
-    try { data = await api(method, path, body); failed = ''; render(); return true; }
-    finally { busy = false; }
+  // Changes go one after the other, and the page always ends up showing what the server has.
+  let busy = 0, line = Promise.resolve();
+  let want = null;         // the answer as tapped, not sent yet
+  let real = null;         // the last answer the server confirmed
+  function save(method, path, body) {
+    busy++;
+    const run = line.then(() => api(method, path, typeof body === 'function' ? body() : body))
+      .then((d) => { data = d; real = { ...d.me }; if (want) Object.assign(data.me, want); failed = ''; })
+      .finally(() => { busy--; });
+    line = run.catch(() => {});
+    return run;
   }
+  // Shown right away; taps made while one is being saved are sent together afterwards.
   async function answer(change) {
+    const { rsvp, come_carne, plus = 0, plus_veg = 0 } = data.me;
+    if (!want) real = real || { ...data.me };
+    const waiting = !!want;
+    want = { rsvp: rsvp || 'yes', come_carne, plus, plus_veg, ...change };
+    want.plus_veg = Math.min(want.plus_veg, want.plus);
+    Object.assign(data.me, want);
     said = 'Guardando…'; failed = '';
     render();
+    if (waiting) return;
     try {
-      await save('PUT', '/me', { rsvp: data.me.rsvp || 'yes', come_carne: data.me.come_carne, ...change });
-      said = '';
+      await save('PUT', '/me', () => { const body = want; want = null; return body; });
     } catch (e) {
-      said = '';
-      if (e.code === 'closed' || e.code === 'bad_link') { await start(); return; }
-      failed = explain(e);
+      if (e.code === 'closed' || e.code === 'bad_link') { want = null; said = ''; await start(); return; }
+      if (!want) { Object.assign(data.me, real); failed = explain(e); }
     }
+    if (!want) said = '';
     render();
   }
   async function join() {
@@ -172,6 +221,8 @@
     no: () => answer({ rsvp: 'no' }),
     meat: () => answer({ come_carne: true }),
     veg: () => answer({ come_carne: false }),
+    plus: (d) => answer({ plus: Math.max(0, Math.min(L.MAX_PLUS, (data.me.plus || 0) + Number(d.n))) }),
+    pveg: (d) => answer({ plus_veg: Math.max(0, Math.min(data.me.plus || 0, (data.me.plus_veg || 0) + Number(d.n))) }),
     gasto: (d) => {
       const e = d.id && data.expenses.find((x) => x.id === d.id);
       editing = e ? e.id : L.uid();
@@ -190,7 +241,7 @@
   async function finish(button, method, body) {
     button.disabled = true;
     $('g-error').textContent = '';
-    try { if (await save(method, '/expenses/' + encodeURIComponent(editing), body)) $('d-gasto').close(); }
+    try { await save(method, '/expenses/' + encodeURIComponent(editing), body); render(); $('d-gasto').close(); }
     catch (e) {
       if (e.code === 'closed' || e.code === 'bad_link') { $('d-gasto').close(); await start(); } else $('g-error').textContent = explain(e);
     } finally { button.disabled = false; }

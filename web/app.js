@@ -46,6 +46,7 @@
   const gasto = (id) => doc.state.gastos.find((g) => g.id === id);
   const label = (p) => (p.nombre || '').trim() || 'Sin nombre';
   const fullName = (r) => ((r.name || '') + ' ' + (r.last_name || '')).trim();
+  const plusTag = (p) => (p.plus ? ' +' + p.plus : '');
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
   // ---------------------------------------------------------------------------
@@ -86,6 +87,7 @@
       participants: d.state.personas.map((p) => ({
         id: p.id, person_id: p.personId || null, name: p.nombre, come_carne: p.comeCarne,
         pagado: !!p.saldado, paid_amount: p.saldado || 0, is_host: p.soyYo, rsvp: p.rsvp,
+        plus: p.plus, plus_veg: p.plusVeg, plus_places: p.plusPlaces,
       })),
     };
   }
@@ -336,7 +338,7 @@
     renderHeader();
     renderNumbers();
     renderNames();
-    if ($('d-invite').open) renderInvites();
+    showInvites();
   }
   // Everything that depends on amounts, but not the name boxes being typed in.
   function renderNumbers() {
@@ -397,13 +399,13 @@
   function renderNames() {
     patch($('gente-list'), doc.state.personas.map((p) => {
       const blank = L.isUnnamed(p);
+      const food = p.rsvp === 'no' ? '' : [p.comeCarne ? 'Come carne' : 'Sin carne', p.plus ? 'trae ' + p.plus + (p.plusVeg ? ', ' + p.plusVeg + ' sin carne' : '') : ''].filter(Boolean).join(' · ');
       return `<div class="row" id="w-${esc(p.id)}">
-        <input type="text" id="n-${esc(p.id)}" data-input="name" data-change="name" data-id="${esc(p.id)}" maxlength="200" list="roster-names"
-          autocomplete="off" enterkeyhint="next" aria-label="Nombre de ${esc(label(p))}" placeholder="${esc(blank ? label(p) : 'Nombre')}" value="${blank ? '' : esc(p.nombre)}">
-        ${p.soyYo ? '<small>vos</small>' : p.rsvp === 'yes' ? '<small class="yes" role="img" aria-label="Confirmó">✓</small>' : ''}
-        ${p.rsvp === 'no'
-          ? `<button class="toggle off" id="x-${esc(p.id)}" data-do="persona-edit" data-id="${esc(p.id)}" aria-label="${esc(label(p))} no viene, tocá para cambiarlo">No viene</button>`
-          : `<button class="toggle" id="m-${esc(p.id)}" data-do="meat" data-id="${esc(p.id)}" aria-pressed="${p.comeCarne}" aria-label="${esc(label(p))}: come carne">${p.comeCarne ? 'Carne' : 'Sin carne'}</button>`}
+        <div class="grow"><input type="text" id="n-${esc(p.id)}" data-input="name" data-change="name" data-id="${esc(p.id)}" maxlength="200" list="roster-names"
+          autocomplete="off" enterkeyhint="next" aria-label="Nombre de ${esc(label(p))}" placeholder="${esc(blank ? label(p) : 'Nombre')}" value="${blank ? '' : esc(p.nombre)}"><small>${esc(food)}</small></div>
+        ${p.plus && p.rsvp !== 'no' ? `<span class="plus">+${p.plus}</span>` : ''}
+        ${p.soyYo ? '<small>vos</small>' : p.rsvp === 'yes' ? '<small class="yes">✓ Viene</small>' : p.rsvp === 'no' ? '<small class="no">No viene</small>'
+          : blank || mode === 'local' ? '' : '<small>Sin responder</small>'}
         <button class="icon" id="e-${esc(p.id)}" data-do="persona-edit" data-id="${esc(p.id)}" aria-label="Más opciones de ${esc(label(p))}">⋯</button>
       </div>`;
     }).join('') || '<p class="empty">Elegí cuántos son y se crean todos los lugares.</p>');
@@ -462,14 +464,15 @@
           `<option value="${esc(p.id)}">${esc(label(p))}</option>`).join('')}</select>`}
       ${people.map((p) => {
         const x = s.people[p.id];
-        const notes = [p.rsvp === 'no' ? 'no vino' : 'le toca ' + fmt(x.share), x.put ? 'puso ' + fmt(x.put) : '',
+        const several = p.plus && p.rsvp !== 'no', plus = several ? ` <span class="plus">+${p.plus}</span>` : '';
+        const notes = [several ? L.heads(p) + ' personas' : '', p.rsvp === 'no' ? 'no vino' : 'le toca ' + fmt(x.share), x.put ? 'puso ' + fmt(x.put) : '',
           x.settled > 0 ? 'ya pagó ' + fmt(x.settled) : x.settled < 0 ? 'ya le devolviste ' + fmt(-x.settled) : ''].filter(Boolean).join(' · ');
         if (p.soyYo) {
-          return `<div class="row" id="cw-${esc(p.id)}"><span class="grow">${esc(label(p))} (vos)<small>${esc(notes.replace('le toca', 'te toca').replace('puso', 'pusiste'))}</small></span></div>`;
+          return `<div class="row" id="cw-${esc(p.id)}"><span class="grow">${esc(label(p))} (vos)${plus}<small>${esc(notes.replace('le toca', 'te toca').replace('puso', 'pusiste'))}</small></span></div>`;
         }
         const owes = x.balance > L.CENT, back = x.balance < -L.CENT;
         const done = !owes && !back && x.settled;
-        return `<div class="row" id="cw-${esc(p.id)}"><span class="grow">${esc(label(p))}<small>${esc(notes)}</small></span>
+        return `<div class="row" id="cw-${esc(p.id)}"><span class="grow">${esc(label(p))}${plus}<small>${esc(notes)}</small></span>
           ${owes || back ? `<span class="num ${back ? 'back' : ''}">${esc(fmt(Math.abs(x.balance)))}</span>` : ''}
           ${owes || back || done
             ? `<button class="toggle ${done ? 'done' : ''}" id="c-${esc(p.id)}" data-do="settle" data-id="${esc(p.id)}" aria-pressed="${!!done}" aria-label="${esc(label(p))}: ${
@@ -639,7 +642,7 @@
   const invited = () => (invites && invites.id === doc.id ? invites : null);
   const linkOf = (key) => invites.url + '/#' + key;
   const messageFor = (p, key, balance) => (doc.meta.closed
-    ? L.billText(label(p), doc.meta, balance, linkOf(key)) : L.inviteText(label(p), doc.meta, linkOf(key)));
+    ? L.billText(label(p), doc.meta, balance, linkOf(key), L.heads(p)) : L.inviteText(label(p), doc.meta, linkOf(key)));
 
   // Links are made for everybody up front: a phone only opens WhatsApp straight from the
   // tap, so the address has to be ready before it.
@@ -652,10 +655,37 @@
       await flush();
       if (d.dirty) throw new ApiError(0);
       invites = { id: d.id, ...await api('POST', asadoPath(d.id) + '/invites', {}) };
-      if (d === doc && $('d-invite').open) renderInvites();
+      if (d === doc) showInvites();
     } catch (e) {
-      if (e.status !== 401 && !invited()) patch($('invite-list'), '<p class="empty">No se pudieron preparar los links. Revisá la conexión y probá de nuevo.</p>');
+      if (e.status !== 401 && !invited()) {
+        const failed = '<p class="empty">No se pudieron preparar los links. Revisá la conexión y probá de nuevo.</p>';
+        patch($('invite-list'), failed);
+        patch($('p-invite'), failed);
+      }
     } finally { loadingInvites = false; }
+  }
+  function showInvites() {
+    if ($('d-invite').open) renderInvites();
+    if ($('d-persona').open) renderPersonaInvite();
+  }
+  // The same, for the person whose window is open.
+  function renderPersonaInvite() {
+    const p = persona(editing), inv = invited(), closed = doc.meta.closed;
+    $('p-invite').hidden = !p || p.soyYo || mode === 'local' || L.isUnnamed(p);
+    if ($('p-invite').hidden) return;
+    const title = `<h3>${closed ? 'Su cuenta' : 'Invitación'}</h3>`;
+    const mine = inv && inv.people[p.id];
+    if (inv && !inv.url) { patch($('p-invite'), title + '<p class="hint">Falta conectar la dirección pública (PUBLIC_URL) en el servidor.</p>'); return; }
+    if (!mine) { patch($('p-invite'), title + '<p class="hint">Preparando el link…</p>'); return; }
+    const r = roster.find((x) => x.id === p.personId), phone = r && r.phone, done = closed ? mine.billed : mine.sent;
+    const note = closed ? (done ? 'Enviada' : 'Sin enviar') : p.rsvp ? 'Ya respondió' : done ? 'Enviada, sin responder' : 'Sin enviar';
+    const number = `data-do="phone" data-id="${esc(p.id)}"`;
+    patch($('p-invite'), `<div class="head">${title}<small>${note}</small></div>
+      ${phone ? `<div class="head"><span>+${esc(phone)}</span><button type="button" class="minor" id="pi-phone" ${number}>Cambiar número</button></div>`
+        : `<button type="button" class="btn wide" id="pi-add" ${number}>Agregar número</button>`}
+      <a class="btn wide ${done || (!closed && p.rsvp) ? '' : 'primary'}" id="pi-send" data-do="invite-sent" data-id="${esc(p.id)}" target="_blank" rel="noopener noreferrer"
+        href="${esc(L.waLink(phone, messageFor(p, mine.key, L.split(doc.state).people[p.id].balance)))}">${done ? 'Reenviar' : 'Enviar'} por WhatsApp</a>
+      <button type="button" class="minor" id="pi-copy" data-do="persona-copy" data-id="${esc(p.id)}" aria-live="polite">Copiar su link</button>`);
   }
   function renderInvites() {
     const inv = invited(), closed = doc.meta.closed;
@@ -671,7 +701,7 @@
       const r = roster.find((x) => x.id === p.personId);
       const phone = r && r.phone, balance = s.people[p.id].balance;
       const done = mine && (closed ? mine.billed : mine.sent);
-      const answer = p.rsvp === 'yes' ? 'Viene · ' + (p.comeCarne ? 'carne' : 'sin carne') : p.rsvp === 'no' ? 'No viene' : done && !closed ? 'Enviado, sin responder' : '';
+      const answer = p.rsvp === 'yes' ? 'Viene' + plusTag(p) + ' · ' + (p.comeCarne ? 'carne' : 'sin carne') : p.rsvp === 'no' ? 'No viene' : done && !closed ? 'Enviado, sin responder' : '';
       const money = balance > L.CENT ? 'debe ' + fmt(balance) : balance < -L.CENT ? 'le devolvés ' + fmt(-balance) : 'a mano';
       const note = [closed ? money : answer, closed && done ? 'enviada' : ''].filter(Boolean).join(' · ');
       return `<div class="row" id="iw-${esc(p.id)}"><span class="grow">${esc(label(p))}<small>${esc(note)}</small></span>
@@ -685,7 +715,7 @@
   async function resetLink(participant_id) {
     try {
       invites = { id: doc.id, ...await api('POST', asadoPath(doc.id) + '/invites/reset', { participant_id }) };
-      renderInvites();
+      showInvites();
       return true;
     } catch (e) { if (e.status !== 401) notice('No se pudo cambiar el link. Revisá la conexión y probá de nuevo.'); return false; }
   }
@@ -708,6 +738,24 @@
     }
     open('d-phone');
     $('phone').focus();
+  }
+
+  // ---- One person: what the window shows until "Guardar" ----
+  let draft = null, opened = null;      // { rsvp, meat, plus, veg }, now and when it was opened
+  function paintPersona() {
+    const p = persona(editing), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
+    const coming = p.soyYo || draft.rsvp !== 'no', count = 1 + draft.plus;
+    $('p-answer').hidden = !!p.soyYo;
+    press('p-yes', draft.rsvp === 'yes'); press('p-no', draft.rsvp === 'no');
+    press('p-meat', draft.meat); press('p-veg', !draft.meat);
+    $('p-note').textContent = !coming ? 'No cuenta ni paga.'
+      : (draft.rsvp || p.soyYo || mode === 'local' ? '' : 'Todavía no respondió. ') + (count > 1 ? 'Cuenta y paga por ' + count + ' personas.' : 'Cuenta y paga por una persona.');
+    $('p-more').dataset.open = String(coming);
+    $('p-bring').hidden = draft.plus > 0;
+    $('p-group').dataset.open = String(draft.plus > 0);
+    $('p-plus').textContent = draft.plus; $('p-pveg').textContent = draft.veg;
+    $('p-plus-more').disabled = draft.plus >= L.MAX_PLUS;
+    $('p-pveg-less').disabled = draft.veg <= 0; $('p-pveg-more').disabled = draft.veg >= draft.plus;
   }
 
   // ---- Expenses ----
@@ -783,6 +831,7 @@
       personas: s.personas.map((p) => ({
         id: ids.get(p.id), personId: null, nombre: String(p.nombre || '').slice(0, 200), comeCarne: p.comeCarne !== false,
         pagado: !!p.pagado, saldado: typeof p.saldado === 'number' ? p.saldado : null, soyYo: !!p.soyYo,
+        plus: p.plus || 0, plusVeg: p.plusVeg || 0, plusPlaces: p.plusPlaces || 0,
       })),
       gastos: s.gastos.map((g) => ({
         id: L.uid(), nombre: String(g.nombre || '').slice(0, 200), precio: Math.max(0, Number(g.precio) || 0),
@@ -802,10 +851,9 @@
     'confirm-no': () => reply(false),
 
     count: (d) => count(Number(d.n)),
-    'count-step': (d) => count(L.going(doc.state).length + Number(d.n)),
+    'count-step': (d) => count(L.headcount(doc.state) + Number(d.n)),
     veg: (d) => { if (L.shiftNoMeat(doc.state, Number(d.n))) { changed(); render(); } },
     grams: (d) => grams(Number(d.n)),
-    meat: (d) => { const p = persona(d.id); p.comeCarne = !p.comeCarne; follow(p); changed(); render(); },
     'meat-for-all': () => { doc.state.gastos.forEach((g) => { g.esCarne = false; }); changed(); render(); },
 
     'persona-edit': (d) => {
@@ -814,12 +862,33 @@
       $('t-persona').textContent = label(p);
       $('p-name').value = L.isUnnamed(p) ? '' : p.nombre;
       $('p-name').placeholder = label(p);
-      $('p-carne').checked = p.comeCarne;
       $('p-host').checked = !!p.soyYo;
-      $('p-rsvp').value = p.rsvp || '';
+      draft = { rsvp: p.rsvp || null, meat: p.comeCarne, plus: p.plus || 0, veg: p.plusVeg || 0 };
+      opened = { ...draft };
+      paintPersona();
       $('p-save').checked = false;
       $('p-save-row').hidden = mode === 'local' || !!p.personId || L.isUnnamed(p);   // new names are saved anyway
+      renderPersonaInvite();
       open('d-persona');
+      if (!$('p-invite').hidden && !(invited() && invites.people[p.id])) loadInvites();
+    },
+    // Tapping the chosen answer again goes back to "no answer".
+    'p-rsvp': (d) => { draft.rsvp = draft.rsvp === d.v ? null : d.v; paintPersona(); },
+    'p-meat': (d) => { draft.meat = d.v === 'yes'; paintPersona(); },
+    'p-plus': (d) => {
+      draft.plus = Math.max(0, Math.min(L.MAX_PLUS, draft.plus + Number(d.n)));
+      draft.veg = Math.min(draft.veg, draft.plus);
+      paintPersona();
+      // The row can't take the focus until it starts to show.
+      if (d.n === '1' && draft.plus === 1) setTimeout(() => $('p-plus-more').focus({ preventScroll: true }), 60);
+      if (!draft.plus) $('p-bring').focus({ preventScroll: true });
+    },
+    'p-pveg': (d) => { draft.veg = Math.max(0, Math.min(draft.plus, draft.veg + Number(d.n))); paintPersona(); },
+    'persona-copy': async (d, el) => {
+      const link = linkOf(invites.people[d.id].key);
+      try { await navigator.clipboard.writeText(link); } catch (e) { notice('Copiá este link: ' + link); return; }
+      el.textContent = 'Link copiado ✓';
+      setTimeout(() => { el.textContent = 'Copiar su link'; }, 2500);
     },
     'persona-delete': async () => {
       const p = persona(editing);
@@ -858,7 +927,7 @@
       const what = doc.meta.closed ? 'billed' : 'sent';
       invites.people[d.id][what] = true;
       api('POST', asadoPath(doc.id) + '/invites/sent', { participant_id: d.id, what }, { keepalive: true }).catch(() => {});
-      setTimeout(() => { renderInvites(); if ($('d-phone').open) close('d-phone'); }, 300);
+      setTimeout(() => { showInvites(); if ($('d-phone').open) close('d-phone'); }, 300);
     },
     'invite-copy': async (d, el) => {
       const link = linkOf(invites.group);
@@ -894,7 +963,7 @@
       const guests = doc.state.personas.filter((p) => !p.soyYo);
       const silent = guests.some((p) => p.rsvp) ? guests.filter((p) => !p.rsvp) : [];
       patch($('close-list'), silent.length ? `<p>No respondieron. Destildá a quien no vino:</p>${silent.map((p) =>
-        `<label class="check" id="cl-${esc(p.id)}"><input type="checkbox" value="${esc(p.id)}" checked> ${esc(label(p))}</label>`).join('')}` : '');
+        `<label class="check" id="cl-${esc(p.id)}"><input type="checkbox" value="${esc(p.id)}" checked> ${esc(label(p) + plusTag(p))}</label>`).join('')}` : '');
       $('close-list').querySelectorAll('input').forEach((el) => { el.checked = true; });
       open('d-close');
     },
@@ -1062,10 +1131,13 @@
       const wasLinked = p.personId, typed = $('p-name').value;
       const renamed = typed.trim() !== (L.isUnnamed(p) ? '' : p.nombre);
       if (renamed && autoSaved.has(wasLinked)) nameAndSave(p, typed); else if (renamed) rename(p, typed);
-      // A link made just now brings the saved preference; otherwise the box decides.
-      if (!p.personId || p.personId === wasLinked) p.comeCarne = $('p-carne').checked;
+      // Only what was changed here: the guest may have answered meanwhile. A link made just
+      // now brings the saved meat preference, unless it was chosen here too.
+      if (draft.meat !== opened.meat) p.comeCarne = draft.meat;
+      if (draft.rsvp !== opened.rsvp) p.rsvp = draft.rsvp;
+      if (draft.plus !== opened.plus) L.setPlus(doc.state, p, draft.plus);
+      if (draft.veg !== opened.veg) p.plusVeg = Math.min(draft.veg, p.plus || 0);
       if ($('p-host').checked) setHost(p.id); else p.soyYo = false;
-      p.rsvp = $('p-rsvp').value || null;
       follow(p);
       changed(); render();
       if (renamed) autoSave(p.id);
@@ -1099,7 +1171,7 @@
       }
       if (!id || !(await editRoster(id, { phone }))) return;
       close('d-phone');
-      if ($('d-invite').open) renderInvites();
+      showInvites();
     },
     'picker-enter': () => {
       const first = $('picker-list').querySelector('button:not(:disabled)');
