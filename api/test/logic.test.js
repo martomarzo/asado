@@ -256,3 +256,10 @@ test('asados are listed by date, closed ones apart at the end', () => {
   assert.deepEqual(L.sortAsados(list).map((x) => x.id), ['jan', 'feb', 'new', 'old', 'c2', 'c1', 'c0']);
   assert.equal(list[0].id, 'new', 'the original stays as it was');
 });
+
+test('the same person is recognised however the name is written', () => {
+  for (const [a, b] of [['José  Pérez', 'jose perez'], [' ANA ', 'ana']]) assert.ok(L.sameName(a, b), a);
+  assert.equal(L.sameName('Ana', 'Ana López'), false);
+  const list = [{ id: 1, name: 'José' }, { id: 2, name: 'jose' }, { id: 3, name: 'Ana', phone: '549' }, { id: 4, name: 'Anita', phone: '549' }, { id: 5, name: 'Leo', phone: '' }, { id: 6, name: 'Mia', phone: '' }];
+  assert.deepEqual([...L.repeated(list)].sort(), [1, 2, 3, 4]);
+});

@@ -87,6 +87,8 @@
     <h1>Mis personas</h1>
     <p class="hint">La gente que invitás. Lo que cambies acá vale para los próximos asados.</p>
     <button class="btn wide" data-do="contact">Agregar persona</button>
+    <input type="text" id="roster-q" maxlength="120" placeholder="Buscar por nombre o número" aria-label="Buscar por nombre o número" autocomplete="off" data-input="roster">
+    <div class="filters" id="roster-filters" role="group" aria-label="Filtrar"></div>
     <div id="roster-list"></div>
   </main>
   <main class="page" id="s-lugares">
@@ -248,7 +250,8 @@
   <form data-submit="contact-save">
     <h2 id="t-contact">Nueva persona</h2>
     <label for="c-name">Nombre y apellido</label>
-    <input type="text" id="c-name" maxlength="120" autocomplete="off" required>
+    <input type="text" id="c-name" maxlength="120" autocomplete="off" data-input="contact-name" required>
+    <div id="c-like" role="status"></div>
     <label class="check"><input type="checkbox" id="c-meat"> Come carne</label>
     <label for="c-phone">WhatsApp, con código de país (opcional)</label>
     <input type="tel" id="c-phone" maxlength="30" placeholder="+54 9 11 2345 6789" autocomplete="off">

@@ -51,6 +51,9 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 
 ### Personas and Lugares
 - Screens of their own, apart from any asado. Personas: name, carne and WhatsApp number.
+- Personas has a search (name or number), colored tags, and filters for Come carne, Sin carne,
+  Sin número and, when there are any, Repetidas. The same name (accents and capitals aside) or
+  the same number can't be saved twice; similar people are shown while typing a new name.
 - Lugares: a name and an address, suggested while typing (LocationIQ, through the server) or
   written by hand. Editing a place updates every asado that uses it.
 
@@ -105,8 +108,7 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 
 ## Still open
 
-- Set `LOCATIONIQ_KEY` in the server's `api/.env` (see `api/README.md`); until then addresses are
-  typed by hand. The search was only tested with made-up answers.
+- Top bar redesign: three options were drawn on 2026-12-24, waiting for a choice.
 - Not tried yet on real devices: sending with the real WhatsApp app, and the installed app on
   a phone. Both were only tested in a desktop browser.
 - Not confirmed on the live app (it needs the password): that a saved "+1" and a link to a saved

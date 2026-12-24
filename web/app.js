@@ -566,7 +566,7 @@
     const linked = roster.find((r) => r.id === p.personId);
     if (linked && fullName(linked) === v) return;
     p.personId = null;
-    const same = roster.filter((r) => fullName(r).toLowerCase() === v.toLowerCase());
+    const same = roster.filter((r) => L.sameName(fullName(r), v));
     if (same.length === 1 && !doc.state.personas.some((x) => x.personId === same[0].id)) linkTo(p, same[0]);
   }
 
@@ -619,15 +619,15 @@
   }
 
   function renderPicker() {
-    const q = $('picker-q').value.trim(), find = q.toLowerCase();
+    const q = $('picker-q').value.trim(), find = L.plain(q);
     const p = linking && persona(linking);
     const used = new Set(doc.state.personas.map((x) => x.personId).filter(Boolean));
-    const hits = roster.filter((r) => fullName(r).toLowerCase().includes(find));
+    const hits = roster.filter((r) => L.plain(fullName(r)).includes(find));
     if (p) {      // the likely ones first
       const far = new Map(hits.map((r) => [r, used.has(r.id) || !L.alike(p.nombre, fullName(r))]));
       hits.sort((a, b) => far.get(a) - far.get(b));
     }
-    const known = roster.some((r) => fullName(r).toLowerCase() === find);
+    const known = roster.some((r) => L.plain(fullName(r)) === find);
     patch($('picker-list'), (q && !known ? `<button type="button" class="row" data-do="pick-new"><span class="grow">Agregar “${esc(q)}”</span><small>persona nueva</small></button>` : '')
       + hits.map((r) => `<button type="button" class="row" data-do="pick" data-id="${esc(r.id)}" ${used.has(r.id) ? 'disabled' : ''}>
           <span class="grow">${esc(fullName(r))}</span><small>${p && p.personId === r.id ? 'vinculado' : used.has(r.id) ? 'ya está' : r.come_carne ? 'come carne' : 'sin carne'}</small></button>`).join('')
@@ -659,18 +659,38 @@
   }
   function renderRoster() {
     patch($('roster-names'), roster.map((r) => `<option value="${esc(fullName(r))}"></option>`).join(''));
-    const mineFirst = [...roster].sort((a, b) => !!b.is_me - !!a.is_me);
-    patch($('roster-list'), mineFirst.map((r) => `<button class="row" id="rw-${esc(r.id)}" data-do="contact" data-id="${esc(r.id)}">
-      <span class="grow">${esc(fullName(r))}<small>${esc([r.come_carne ? 'Come carne' : 'Sin carne', r.phone ? '+' + r.phone : r.is_me ? '' : 'sin número'].filter(Boolean).join(' · '))}</small></span>
-      ${r.is_me ? '<small>Vos</small>' : ''}<span class="chev" aria-hidden="true">›</span></button>`).join('')
-      || '<p class="empty">Todavía no hay nadie.</p>');
+    const twice = L.repeated(roster.map((r) => ({ id: r.id, name: fullName(r), phone: r.phone })));
+    const is = { meat: (r) => r.come_carne, veg: (r) => !r.come_carne, phone: (r) => !r.phone && !r.is_me, twice: (r) => twice.has(r.id) };
+    if (!twice.size) filters.delete('twice');
+    patch($('roster-filters'), [['meat', 'Come carne'], ['veg', 'Sin carne'], ['phone', 'Sin número'], ['twice', 'Repetidas']]
+      .filter(([k]) => k !== 'twice' || twice.size)
+      .map(([k, text]) => `<button id="rf-${k}" data-do="roster-filter" data-k="${k}" aria-pressed="${filters.has(k)}">${text} <b>${roster.filter(is[k]).length}</b></button>`).join(''));
+    const q = $('roster-q').value.trim(), find = L.plain(q), digits = q.replace(/\D/g, '');
+    const shown = roster.filter((r) => (L.plain(fullName(r)).includes(find) || (digits.length > 2 && (r.phone || '').includes(digits))) && [...filters].every((k) => is[k](r)))
+      .sort((a, b) => !!b.is_me - !!a.is_me);
+    const add = q && !/^[\d\s+()-]+$/.test(q) && !roster.some((r) => L.sameName(fullName(r), q))
+      ? `<button class="row" id="roster-add" data-do="contact" data-name="${esc(q)}"><span class="grow">Agregar “${esc(q)}”</span><small>persona nueva</small></button>` : '';
+    patch($('roster-list'), shown.map((r) => `<button class="row" id="rw-${esc(r.id)}" data-do="contact" data-id="${esc(r.id)}">
+      <span class="grow">${esc(fullName(r))}${r.is_me ? ' (vos)' : ''}<small>${r.phone ? '+' + esc(r.phone) : ''}</small></span>
+      <span class="tags">${is.twice(r) ? '<span class="tag warned">Repetida</span>' : ''}${is.phone(r) ? '<span class="tag missing">Sin número</span>' : ''}<span class="tag ${r.come_carne ? 'meat">Carne' : 'veg">Sin carne'}</span></span>
+      <span class="chev" aria-hidden="true">›</span></button>`).join('') + add
+      || `<p class="empty">${roster.length ? 'Nadie coincide con esa búsqueda.' : 'Todavía no hay nadie.'}</p>`);
+  }
+  const filters = new Set();      // of Personas: meat or veg, phone, twice
+  // While writing a name: who is already saved with one like it.
+  function renderAlike() {
+    const name = $('c-name').value, find = L.plain(name);
+    const like = find.length < 2 ? [] : roster.filter((r) => r.id !== contact && (L.alike(name, fullName(r)) || L.plain(fullName(r)).includes(find))).slice(0, 3);
+    patch($('c-like'), contact || !like.length ? '' : `<p class="hint">¿Es alguien que ya tenés?</p>${like.map((r) =>
+      `<button type="button" class="row" data-do="contact" data-id="${esc(r.id)}"><span class="grow">${esc(fullName(r))}</span><span class="chev" aria-hidden="true">›</span></button>`).join('')}`);
   }
   let contact = null;      // id of the saved person in the open dialog, null = a new one
-  function openContact(id) {
+  function openContact(id, name = '') {
     const r = roster.find((x) => x.id === id);
     contact = r ? r.id : null;
     $('t-contact').textContent = r ? fullName(r) : 'Nueva persona';
-    $('c-name').value = r ? fullName(r) : '';
+    $('c-name').value = r ? fullName(r) : name;
+    renderAlike();
     $('c-meat').checked = r ? !!r.come_carne : true;
     $('c-phone').value = r && r.phone ? '+' + r.phone : '';
     $('c-phone-error').textContent = '';
@@ -746,7 +766,7 @@
   };
   const rosterFailed = () => notice('No se pudo guardar el cambio. Revisá la conexión y probá de nuevo.');
   async function addToRoster(full, come_carne) {
-    const same = roster.find((r) => fullName(r).toLowerCase() === full.trim().toLowerCase());
+    const same = roster.find((r) => L.sameName(fullName(r), full));
     if (same) return same;
     const r = { id: L.uid(), ...names(full), come_carne };
     await api('POST', '/api/people', r);
@@ -765,7 +785,7 @@
     const p = doc && persona(id);
     if (mode === 'local' || !p || p.personId || L.isUnnamed(p) || savingNow.has(id)) return;
     const name = p.nombre;
-    if (roster.some((r) => fullName(r).toLowerCase() === name.trim().toLowerCase())) return;   // namesake already saved
+    if (roster.some((r) => L.sameName(fullName(r), name))) return;   // namesake already saved
     savingNow.add(id);
     try {
       const r = await addToRoster(name, p.comeCarne);
@@ -789,7 +809,7 @@
   function nameAndSave(p, value) {
     const entry = p.personId;
     const v = value.trim();
-    const known = roster.some((r) => r.id !== entry && fullName(r).toLowerCase() === v.toLowerCase());
+    const known = roster.some((r) => r.id !== entry && L.sameName(fullName(r), v));
     if (v && !known && autoSaved.has(entry)) { p.nombre = v; follow(p); return; }
     rename(p, value);
     autoSave(p.id);
@@ -1168,7 +1188,13 @@
       $('import-box').hidden = mode === 'local' || !localAsado();
       open('d-settings');
     },
-    contact: (d) => openContact(d.id),
+    contact: (d) => openContact(d.id, d.name),
+    'roster-filter': (d) => {
+      if (filters.has(d.k)) filters.delete(d.k); else filters.add(d.k);
+      if (filters.has(d.k) && d.k === 'meat') filters.delete('veg');
+      if (filters.has(d.k) && d.k === 'veg') filters.delete('meat');
+      renderRoster();
+    },
     'contact-delete': async () => {
       const id = contact, r = roster.find((x) => x.id === id);
       if (!r || !(await ask('¿Borrar a ' + fullName(r) + ' de tus personas? Sigue en los asados donde ya está.'))) return;
@@ -1269,6 +1295,8 @@
     price: previewPrice,
     picker: renderPicker,
     address: searchAddress,
+    roster: renderRoster,
+    'contact-name': renderAlike,
   };
 
   const changes = {
@@ -1356,6 +1384,8 @@
       if (phone === null) { $('phone-error').textContent = 'Escribilo con el código de país, por ejemplo +54 9 11 2345 6789.'; $('phone').focus(); return; }
       const p = persona(phoneFor);
       if (!p) return;
+      const owner = phone && roster.find((r) => r.id !== p.personId && r.phone === phone);
+      if (owner) { $('phone-error').textContent = 'Ese número ya es de ' + fullName(owner) + '. Si es la misma persona, usá “Vincular con mis personas”.'; return; }
       let id = roster.some((r) => r.id === p.personId) ? p.personId : null;
       if (!id) {
         try { id = (await addToRoster(p.nombre, p.comeCarne)).id; } catch (e) { if (e.status !== 401) rosterFailed(); return; }
@@ -1376,9 +1406,12 @@
       const fail = (text, box) => { $('c-phone-error').textContent = text; $(box).focus(); };
       if (!full) return fail('Poné un nombre.', 'c-name');
       if (phone === null) return fail('Escribilo con el código de país, por ejemplo +54 9 11 2345 6789.', 'c-phone');
-      if (roster.some((r) => r.id !== contact && fullName(r).toLowerCase() === full.toLowerCase())) return fail('Ya tenés a alguien con ese nombre.', 'c-name');
       button.disabled = true;
       try {
+        await loadRoster();          // someone may have been added on another device
+        if (roster.some((r) => r.id !== contact && L.sameName(fullName(r), full))) return fail('Ya tenés a alguien con ese nombre. Si es otra persona, agregale el apellido.', 'c-name');
+        const owner = phone && roster.find((r) => r.id !== contact && r.phone === phone);
+        if (owner) return fail('Ese número ya es de ' + fullName(owner) + '.', 'c-phone');
         const id = contact || (await addToRoster(full, come_carne)).id;
         contact = id;                // a retry edits the same one
         if (!(await editRoster(id, { ...names(full), come_carne, phone }))) return;

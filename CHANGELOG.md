@@ -4,6 +4,11 @@ What changed for people using the Asado calculator, newest first.
 
 ## 2026-12-24
 
+- **Personas is easier to scan.** Colored tags show who eats meat and who doesn't, and a dashed
+  one shows who has no number. Filter by any of them, and search by name or number.
+- **No more duplicates.** A name you already have is recognised even without accents or capitals,
+  and a number can belong to one person only. While you type a new name, the app shows similar
+  people. Anyone already saved twice is marked "Repetida".
 - **Whoever paid the most gets paid directly.** If Juan put in more than you, everybody pays
   Juan, you included, instead of everything going through you. Cobrar now lists who pays whom,
   with an "Ya pagó" button for each payment. The WhatsApp bill and the invite page name who to pay.

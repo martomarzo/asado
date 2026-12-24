@@ -78,6 +78,18 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 body:not([data-section="asado"]) .top-in, body:not([data-section="asado"]) .tabs { display: none; }
 #s-personas .hint, #s-lugares .hint { margin: 6px 0 16px; }
 #roster-list, #place-list { margin-top: 12px; }
+#roster-q { margin-top: 12px; }
+#c-like .hint { margin-top: 12px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.filters button { min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 22px; background: none; font-size: 15px; }
+.filters [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on); }
+/* The words say it too: colour is only the quick way to spot them. */
+.tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 55%; }
+.tag { padding: 3px 9px; border-radius: 6px; border: 1px solid transparent; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.tag.meat { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.tag.veg { color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.tag.missing { color: var(--muted); border: 1px dashed var(--edge); }
+.tag.warned { color: var(--bg); background: var(--bad); }
 .icon { min-width: 44px; min-height: 44px; border: 0; border-radius: 8px; background: none; color: inherit; font-weight: 600; flex: none; }
 .icon { font-size: 20px; }
 .top button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
