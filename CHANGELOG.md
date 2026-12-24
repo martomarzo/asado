@@ -18,7 +18,7 @@ What changed for people using the Asado calculator, newest first.
 - **Personas and Lugares have their own screens**, at the top of the app: add, edit and delete
   people and places without opening an asado.
 - **Start time and place.** Each asado can have both; they go in the WhatsApp invitation and on
-  the invite page, which has a map link. Addresses are suggested as you type once the search is connected.
+  the invite page, which has a map link. Addresses are suggested as you type.
 - **You are always the organizer**: you're in every open asado and count from the start. "Soy yo"
   is gone.
 - **Names are no longer edited in the list.** Tap someone to open their window, where the name

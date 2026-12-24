@@ -111,8 +111,10 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 
 - Not tried yet on real devices: sending with the real WhatsApp app, and the installed app on
   a phone. Both were only tested in a desktop browser.
-- Not confirmed on the live app (it needs the password): that a saved "+1" and a link to a saved
-  person are still there after reopening it. Both work with test data.
+- Not confirmed on the live app (it needs the password), though all work with test data: that a
+  saved "+1" and a link to a saved person are still there after reopening it, that Cobrar looks
+  right on real asados with the new who-pays-whom, and that the organizer isn't saved twice in
+  Personas (if so, one is marked "Repetida" or has another name: delete the old one).
 - Next idea: count attendance per person. The links to saved people are already stored with
   each asado; there is no screen for it yet. People who come as a "+1" can't be counted.
 - If someone on the list also joins with another name from the group link, they appear twice and
