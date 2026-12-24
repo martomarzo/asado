@@ -635,6 +635,8 @@
   let invites = null;      // { id: asado, url, group, people: {participantId: {key, claimed, sent, billed}} }
   const invited = () => (invites && invites.id === doc.id ? invites : null);
   const linkOf = (key) => invites.url + '/#' + key;
+  const messageFor = (p, key, balance) => (doc.meta.closed
+    ? L.billText(label(p), doc.meta, balance, linkOf(key)) : L.inviteText(label(p), doc.meta, linkOf(key)));
 
   // Links are made for everybody up front: a phone only opens WhatsApp straight from the
   // tap, so the address has to be ready before it.
@@ -668,12 +670,11 @@
       const done = mine && (closed ? mine.billed : mine.sent);
       const answer = p.rsvp === 'yes' ? 'Viene · ' + (p.comeCarne ? 'carne' : 'sin carne') : p.rsvp === 'no' ? 'No viene' : done && !closed ? 'Enviado, sin responder' : '';
       const money = balance > L.CENT ? 'debe ' + fmt(balance) : balance < -L.CENT ? 'le devolvés ' + fmt(-balance) : 'a mano';
-      const note = [closed ? money : answer, closed && done ? 'enviada' : '', phone ? '' : 'sin número'].filter(Boolean).join(' · ');
-      const text = mine && (closed ? L.billText(label(p), doc.meta, balance, linkOf(mine.key)) : L.inviteText(label(p), doc.meta, linkOf(mine.key)));
+      const note = [closed ? money : answer, closed && done ? 'enviada' : ''].filter(Boolean).join(' · ');
       return `<div class="row" id="iw-${esc(p.id)}"><span class="grow">${esc(label(p))}<small>${esc(note)}</small></span>
-        ${mine ? `<a class="btn ${done || (!closed && p.rsvp) ? '' : 'primary'}" id="ia-${esc(p.id)}" data-do="invite-sent" data-id="${esc(p.id)}" target="_blank" rel="noopener noreferrer"
-          href="${esc(L.waLink(phone, text))}" aria-label="${done ? 'Reenviar' : 'Enviar'} por WhatsApp a ${esc(label(p))}">${done ? 'Reenviar' : 'Enviar'}</a>` : ''}
-        <button type="button" class="icon" id="ip-${esc(p.id)}" data-do="phone" data-id="${esc(p.id)}" aria-label="Número y link de ${esc(label(p))}">⋯</button></div>`;
+        ${!phone ? `<button type="button" class="btn" id="in-${esc(p.id)}" data-do="phone" data-id="${esc(p.id)}" aria-label="Agregar número de ${esc(label(p))}">Agregar número</button></div>` : `${mine ? `<a class="btn ${done || (!closed && p.rsvp) ? '' : 'primary'}" id="ia-${esc(p.id)}" data-do="invite-sent" data-id="${esc(p.id)}" target="_blank" rel="noopener noreferrer"
+          href="${esc(L.waLink(phone, messageFor(p, mine.key, balance)))}" aria-label="${done ? 'Reenviar' : 'Enviar'} por WhatsApp a ${esc(label(p))}">${done ? 'Reenviar' : 'Enviar'}</a>` : ''}
+        <button type="button" class="icon" id="ip-${esc(p.id)}" data-do="phone" data-id="${esc(p.id)}" aria-label="Número y link de ${esc(label(p))}">⋯</button></div>`}`;
     }).join('') + (blank && !closed ? `<p class="hint" id="invite-blank">${blank === 1 ? 'Queda 1 lugar' : 'Quedan ' + blank + ' lugares'} sin nombre: ${blank === 1 ? 'lo ocupa quien entre' : 'los ocupan quienes entren'} con el link del grupo.</p>` : '')
       || '<p class="empty">Todavía nadie tiene nombre. Ponelos en Gente o compartí el link del grupo.</p>');
     if (people.some((p) => !inv.people[p.id])) loadInvites();      // named or added since
@@ -694,7 +695,14 @@
     $('phone').value = r && r.phone ? '+' + r.phone : '';
     $('phone-error').textContent = '';
     $('phone-pick').hidden = !(navigator.contacts && navigator.contacts.select);
-    $('phone-reset').hidden = !target.participant || !invited() || !invites.people[target.participant];
+    const p = target.participant && persona(target.participant), mine = p && invited() && invites.people[p.id];
+    $('phone-reset').hidden = !mine;
+    // Without saving a number: WhatsApp asks which chat.
+    $('phone-skip').hidden = !mine || !!(r && r.phone);
+    if (mine) {
+      $('phone-skip').dataset.id = p.id;
+      $('phone-skip').href = L.waLink('', messageFor(p, mine.key, L.split(doc.state).people[p.id].balance));
+    }
     open('d-phone');
     $('phone').focus();
   }
@@ -847,7 +855,7 @@
       const what = doc.meta.closed ? 'billed' : 'sent';
       invites.people[d.id][what] = true;
       api('POST', asadoPath(doc.id) + '/invites/sent', { participant_id: d.id, what }, { keepalive: true }).catch(() => {});
-      setTimeout(renderInvites, 300);
+      setTimeout(() => { renderInvites(); if ($('d-phone').open) close('d-phone'); }, 300);
     },
     'invite-share': async () => {
       const text = L.inviteText('', doc.meta, linkOf(invites.group));

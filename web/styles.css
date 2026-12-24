@@ -47,7 +47,7 @@ label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; m
   min-height: 46px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--edge);
   background: var(--surface); color: var(--text); font-weight: 600;
 }
-a.btn { display: inline-flex; align-items: center; text-decoration: none; flex: none; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; flex: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on); }
 .btn.danger { color: var(--bad); }
 .btn.danger-solid { background: var(--bad); border-color: var(--bad); color: var(--bg); }
@@ -138,6 +138,7 @@ button.row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent)
 .closed { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
 .closed .btn.wide { margin-top: 12px; }
 #close-list { margin-top: 14px; }
+#d-phone .hint, #phone-skip { margin-top: 10px; }
 .actions.tight { margin-top: 0; }
 #roster-list .row { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
 #roster-list .row input { flex: 1 0 100%; }
