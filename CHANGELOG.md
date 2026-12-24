@@ -6,7 +6,8 @@ What changed for people using the Asado calculator, newest first.
 
 - **Invite people by WhatsApp.** "Invitar por WhatsApp" in Gente opens the chat with each
   person and the message already written; you just press send. "Agregar número" saves each
-  number once, in "Mis personas". There is also one link for the whole group.
+  number once, in "Mis personas". There is also one link for the whole group,
+  with a "Copiar link" button.
 - **Guests answer for themselves**, without a password: whether they come, whether they eat
   meat, and what they spent. From the group link they pick their name or add it. They can't
   change anything else, and you see their answers appear in the app.

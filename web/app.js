@@ -857,6 +857,12 @@
       api('POST', asadoPath(doc.id) + '/invites/sent', { participant_id: d.id, what }, { keepalive: true }).catch(() => {});
       setTimeout(() => { renderInvites(); if ($('d-phone').open) close('d-phone'); }, 300);
     },
+    'invite-copy': async (d, el) => {
+      const link = linkOf(invites.group);
+      try { await navigator.clipboard.writeText(link); } catch (e) { notice('Copiá este link: ' + link); return; }
+      el.textContent = 'Link copiado ✓';
+      setTimeout(() => { el.textContent = 'Copiar link'; }, 2500);
+    },
     'invite-share': async () => {
       const text = L.inviteText('', doc.meta, linkOf(invites.group));
       if (navigator.share) {
