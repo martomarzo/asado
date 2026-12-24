@@ -191,6 +191,14 @@
       + '. El detalle:\n' + url;
   }
 
+  // The list of asados: open ones first, soonest date on top; then closed ones, latest on
+  // top. Without a date they go last in their group, in the order they came.
+  function sortAsados(list) {
+    const when = (a, b) => (a.event_date === b.event_date ? 0 : !a.event_date ? 1 : !b.event_date ? -1
+      : (a.event_date < b.event_date ? -1 : 1) * (a.closed ? -1 : 1));
+    return [...list].sort((a, b) => !!a.closed - !!b.closed || when(a, b));
+  }
+
   // ---- Merging two devices' edits ----
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -237,7 +245,7 @@
 
   const api = {
     CENT, DEFAULT_GRAMS, uid, esc, parsePrice, priceInput, fmt, fmtKg, kilos, split,
-    going, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, merge,
+    going, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, sortAsados, merge,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Asado = api;

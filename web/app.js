@@ -275,7 +275,7 @@
     const id = L.uid();
     const meta = { name, event_date: date || null, grams: defaultGrams(), closed: false };
     await api('POST', '/api/asados', { id, ...meta });
-    asados.unshift({ id, name, event_date: meta.event_date });
+    asados.unshift({ id, name, event_date: meta.event_date, closed: false });
     opening++;
     clearTimeout(timer);
     doc = { id, version: 0, dirty: false, rev: 0, meta, state: { gastos: [], personas: [] } };
@@ -355,11 +355,14 @@
   function renderHeader() {
     if (mode === 'local') return;
     const item = asados.find((a) => a.id === doc.id);
-    if (item) { item.name = doc.meta.name; item.event_date = doc.meta.event_date; }
-    else asados.unshift({ id: doc.id, name: doc.meta.name, event_date: doc.meta.event_date });
-    store.set(LIST_KEY, JSON.stringify(asados.map(({ id, name, event_date }) => ({ id, name, event_date }))));
-    patch($('asado-select'), asados.map((a) => `<option value="${esc(a.id)}" ${a.id === doc.id ? 'selected' : ''}>${
-      esc(a.name + (a.event_date ? ' · ' + dayLabel(a.event_date) : ''))}</option>`).join(''));
+    const now = { id: doc.id, name: doc.meta.name, event_date: doc.meta.event_date, closed: !!doc.meta.closed };
+    if (item) Object.assign(item, now); else asados.unshift(now);
+    asados = L.sortAsados(asados);
+    store.set(LIST_KEY, JSON.stringify(asados.map(({ id, name, event_date, closed }) => ({ id, name, event_date, closed }))));
+    const options = (closed) => asados.filter((a) => !!a.closed === closed).map((a) => `<option value="${esc(a.id)}" ${a.id === doc.id ? 'selected' : ''}>${
+      esc((closed ? '🔒 ' : '') + a.name + (a.event_date ? ' · ' + dayLabel(a.event_date) : ''))}</option>`).join('');
+    const done = options(true);
+    patch($('asado-select'), options(false) + (done && `<optgroup label="Cerrados">${done}</optgroup>`));
   }
 
   function renderTabs(s) {
@@ -1208,7 +1211,7 @@
       const session = await api('GET', '/api/session');
       if (!session || session.app !== 'asado') { startLocal(); return; }
       if (!session.signedIn) { showLogin(); return; }
-      asados = await api('GET', '/api/asados');
+      asados = L.sortAsados(await api('GET', '/api/asados'));
     } catch (e) {
       if (e.status === 401) return;
       if (!e.offline) { startLocal(); return; }

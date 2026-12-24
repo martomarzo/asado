@@ -132,6 +132,7 @@ test('closing locks guests and shows each their bill; reopening unlocks', async 
   await as(inv.people.f3.key, 'PUT', '/me', { rsvp: 'no', come_carne: true });
   await own('POST', '/api/asados/f/invites/sent', { participant_id: 'f1', what: 'billed' });
   await saveBack('f', () => ({ closed: true }));
+  assert.equal((await own('GET', '/api/asados')).data.find((a) => a.id === 'f').closed, true, 'the list tells which are closed');
   // 3600 between the 3 who came
   assert.deepEqual((await as(inv.people.f1.key, 'GET', '')).data.bill, { share: 1200, put: 600, settled: 0, balance: 600 });
   assert.deepEqual((await as(inv.people.f2.key, 'GET', '')).data.bill, { share: 1200, put: 0, settled: 0, balance: 1200 });

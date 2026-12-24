@@ -17,6 +17,8 @@ What changed for people using the Asado calculator, newest first.
   they owe or get back. You can send everyone their amount by WhatsApp, and reopen it.
 - **Install it on your phone**: from the browser's menu, "Add to Home screen". It opens from
   its own icon, without the address bar, and picks up new versions on its own.
+- **The list of asados is sorted by date**, soonest first. Closed ones are apart at the
+  bottom, under "Cerrados", with a 🔒, which also shows at the top while one is open.
 - You can change a link at any time; the old one stops working.
 - Invite links open from anywhere, without Tailscale. Your own app is still private.
 

@@ -36,7 +36,7 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
   old one stops working.
 
 ### General
-- Several asados, each with its date. Three styles in Ajustes: Brasas (default), Mantel, Malbec.
+- Several asados, listed by date, soonest first; closed ones apart at the bottom with a 🔒. Three styles in Ajustes: Brasas (default), Mantel, Malbec.
 - One password per device.
 - Installable on a phone: own icon, no address bar, and it updates itself when you come back.
 - Changes made without signal are kept on the device, retried, and combined with changes from

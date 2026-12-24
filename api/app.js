@@ -111,7 +111,7 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
   // ---- Asados ----
   app.get('/api/asados', wrap(async (req, res) => {
     const { rows } = await pool.query(
-      `select a.id, a.name, a.event_date::text as event_date, a.updated_at from asados a
+      `select a.id, a.name, a.event_date::text as event_date, a.closed, a.updated_at from asados a
        order by coalesce(a.event_date, a.created_at::date) desc, a.created_at desc`
     );
     res.json(rows);

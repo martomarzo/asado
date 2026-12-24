@@ -131,3 +131,10 @@ test('invite messages carry the link intact', () => {
   assert.match(L.billText('Juan', meta, -1500, url), /te tengo que devolver \$1\.500\./);
   assert.match(L.billText('Juan', meta, 0, url), /estás a mano\./);
 });
+
+test('asados are listed by date, closed ones apart at the end', () => {
+  const a = (id, event_date, closed) => ({ id, event_date, closed });
+  const list = [a('new', null), a('c1', '2026-01-10', true), a('feb', '2027-02-01', false), a('c2', '2026-05-10', true), a('jan', '2027-01-05', false), a('c0', null, true), a('old', null)];
+  assert.deepEqual(L.sortAsados(list).map((x) => x.id), ['jan', 'feb', 'new', 'old', 'c2', 'c1', 'c0']);
+  assert.equal(list[0].id, 'new', 'the original stays as it was');
+});
