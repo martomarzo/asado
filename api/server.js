@@ -16,6 +16,7 @@ const app = createApp({
   token: process.env.API_TOKEN,
   password: process.env.APP_PASSWORD,
   publicUrl: process.env.PUBLIC_URL,
+  locationKey: process.env.LOCATIONIQ_KEY,
   webDir,
 });
 

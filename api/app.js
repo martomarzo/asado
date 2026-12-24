@@ -1,10 +1,14 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { baseApp, errors, limiter, same, sha, wrap } from './http.js';
+import { baseApp, errors, limiter, Refused, same, sha, wrap } from './http.js';
 import { addInviteRoutes, parsePublicUrl } from './invites.js';
+import { addPlaceRoutes } from './places.js';
 import { readAsado, rules } from './store.js';
 import { parseAsado, parseAsadoHeader, parseId, parsePerson } from './validate.js';
 
+// The page waits for a server at least this new: right after a deploy it can load before the
+// new server is up, and an older one would drop the payments. Same number in web/app.js.
+const API_VERSION = 2;
 const COOKIE = 'asado_session';
 const SESSION_DAYS = 180;
 const MAX_PER_IP = 10;       // failed sign-ins per address and window
@@ -20,7 +24,7 @@ export function checkSecrets({ token, password }) {
   }
 }
 
-export function createApp({ pool, token, password, publicUrl, webDir, now = Date.now }) {
+export function createApp({ pool, token, password, publicUrl, webDir, locationKey, fetch, now = Date.now }) {
   checkSecrets({ token, password });
   const loginSecret = password || token;
   // Changing either secret signs every device out.
@@ -48,7 +52,7 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
   };
   const cookieOptions = (req) => ({ httpOnly: true, sameSite: 'strict', secure: req.secure, path: '/' });
 
-  app.get('/api/session', (req, res) => res.json({ app: 'asado', signedIn: signedIn(req) }));
+  app.get('/api/session', (req, res) => res.json({ app: 'asado', version: API_VERSION, signedIn: signedIn(req) }));
 
   app.post('/api/login', (req, res) => {
     if (failures.over(req.ip, MAX_PER_IP) || failures.over('*', MAX_TOTAL)) {
@@ -76,7 +80,7 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
 
   // ---- People (persistent roster) ----
   app.get('/api/people', wrap(async (req, res) => {
-    const { rows } = await pool.query('select id, name, last_name, come_carne, phone from people order by name, last_name');
+    const { rows } = await pool.query('select id, name, last_name, come_carne, phone, is_me from people order by name, last_name');
     res.json(rows);
   }));
 
@@ -104,7 +108,9 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
   }));
 
   app.delete('/api/people/:id', wrap(async (req, res) => {
-    await pool.query('delete from people where id = $1', [parseId(req.params.id, 'id')]);
+    const id = parseId(req.params.id, 'id');
+    await pool.query('delete from people where id = $1 and not is_me', [id]);
+    if ((await pool.query('select 1 from people where id = $1', [id])).rows.length) throw new Refused(409, 'organizer');
     res.json({ ok: true });
   }));
 
@@ -120,8 +126,8 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
   app.post('/api/asados', wrap(async (req, res) => {
     const id = parseId(req.body && req.body.id, 'id');
     const a = parseAsadoHeader(req.body);
-    await pool.query('insert into asados (id, name, event_date, grams) values ($1, $2, $3, $4)',
-      [id, a.name, a.event_date, a.grams]);
+    await pool.query('insert into asados (id, name, event_date, grams, event_time, place_id) values ($1, $2, $3, $4, $5, (select id from places where id = $6))',
+      [id, a.name, a.event_date, a.grams, a.event_time ?? null, a.place_id ?? null]);
     res.json({ ok: true, id, version: 0 });
   }));
 
@@ -140,9 +146,12 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
     try {
       await client.query('begin');
       const saved = await client.query(
-        `update asados set name = $3, event_date = $4, grams = $5, closed = coalesce($6, closed), version = version + 1, updated_at = now()
+        `update asados set name = $3, event_date = $4, grams = $5, closed = coalesce($6, closed),
+           event_time = case when $7::boolean then $8::time else event_time end,
+           place_id = case when $9::boolean then (select id from places where id = $10) else place_id end, version = version + 1, updated_at = now()
          where id = $1 and version = $2 returning version`,
-        [id, a.version, a.name, a.event_date, a.grams, a.closed]
+        [id, a.version, a.name, a.event_date, a.grams, a.closed,
+          a.event_time !== undefined, a.event_time ?? null, a.place_id !== undefined, a.place_id ?? null]
       );
       if (!saved.rows.length) {
         const current = await readAsado(client, id);
@@ -177,6 +186,12 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
             kept(p, 'rsvp', null), i, plus, Math.min(plus, kept(p, 'plus_veg', 0)), Math.min(plus, kept(p, 'plus_places', 0))]
         );
       }
+      if (a.payments) {
+        await client.query('delete from payments where asado_id = $1', [id]);
+        for (const m of a.payments) {
+          await client.query('insert into payments (asado_id, from_id, to_id, amount) values ($1, $2, $3, $4)', [id, m.from_id, m.to_id, m.amount]);
+        }
+      }
       // Removed people's links stop working; reopening means the bills go out again.
       await client.query(
         'delete from invites where asado_id = $1 and participant_id not in (select id from asado_participants where asado_id = $1)', [id]);
@@ -197,6 +212,7 @@ export function createApp({ pool, token, password, publicUrl, webDir, now = Date
     res.json({ ok: true });
   }));
 
+  addPlaceRoutes(app, { pool, key: locationKey, fetch });
   addInviteRoutes(app, { pool, publicUrl: parsePublicUrl(publicUrl), rules: rules(webDir) });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));

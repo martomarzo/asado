@@ -21,10 +21,13 @@ own expenses and participants. The pay-split math stays in the frontend.
 | GET | `/api/people` | list roster |
 | POST | `/api/people` | add/upsert a roster person `{id,name,come_carne}` |
 | PUT | `/api/people/:id` | update a roster person |
-| DELETE | `/api/people/:id` | remove a roster person |
+| DELETE | `/api/people/:id` | remove a roster person (409 for the organizer) |
+| GET, POST | `/api/places` | list places, add one `{id,name,address}` |
+| PUT, DELETE | `/api/places/:id` | update or remove a place |
+| POST | `/api/places/search` | `{q}` address suggestions (LocationIQ) |
 | GET | `/api/asados` | list asados |
-| POST | `/api/asados` | create asado `{id,name,event_date}` |
-| GET | `/api/asados/:id` | full asado (expenses + participants) |
+| POST | `/api/asados` | create asado `{id,name,event_date,event_time,place_id}` |
+| GET | `/api/asados/:id` | full asado (expenses + participants + payments) |
 | PUT | `/api/asados/:id` | **full replace**; needs the `version` it started from, 409 + current contents if stale |
 | DELETE | `/api/asados/:id` | delete asado (cascades) |
 | POST | `/api/asados/:id/invites` | make missing invite links and return them all |
@@ -43,6 +46,11 @@ The guest listener (port 8788) has only these, with the link's key in `X-Invite`
 | PUT, DELETE | `/api/invite/expenses/:id` | own gastos only |
 
 Changes answer 409 `closed` once the host closed the asado.
+
+## Address suggestions (LocationIQ)
+
+Set `LOCATIONIQ_KEY` in `api/.env` and run `docker compose up -d` in `api/`. The key stays on the
+server. Without it everything works, but addresses are typed by hand.
 
 ## Public invites (Cloudflare Tunnel)
 

@@ -4,6 +4,17 @@ What changed for people using the Asado calculator, newest first.
 
 ## 2026-12-24
 
+- **Whoever paid the most gets paid directly.** If Juan put in more than you, everybody pays
+  Juan, you included, instead of everything going through you. Cobrar now lists who pays whom,
+  with an "Ya pagó" button for each payment. The WhatsApp bill and the invite page name who to pay.
+- **Personas and Lugares have their own screens**, at the top of the app: add, edit and delete
+  people and places without opening an asado.
+- **Start time and place.** Each asado can have both; they go in the WhatsApp invitation and on
+  the invite page, which has a map link. Addresses are suggested as you type once the search is connected.
+- **You are always the organizer**: you're in every open asado and count from the start. "Soy yo"
+  is gone.
+- **Names are no longer edited in the list.** Tap someone to open their window, where the name
+  is. Lists have more room and even spacing.
 - **Link anyone to a person you already saved.** In ⋯ next to a name, "Vincular con mis
   personas" says who they are, for example when "Juancho" joined from the group link. They get
   the saved name and number; if they already answered, what they said about carne stays.

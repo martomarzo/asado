@@ -13,10 +13,12 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
   500 or any other), saved with each asado.
 - Names link to people saved in "Mis personas". Anyone new you name is saved there on their
   own, with their meat preference. People who add themselves from the group link are not.
+- The host is always in, counted, and can't be removed or marked as not coming.
 - The list shows who is coming: ✓ Viene, Sin responder or No viene, with carne in small text.
-- ⋯ next to a name opens everything about that person: Viene / No viene, whether they eat
-  meat, who they bring, their WhatsApp number and invite, name, "Soy yo", remove.
-- **"Vincular con mis personas"** (in ⋯) ties a name to a saved person, likely matches first.
+- Tapping someone opens everything about them: name, Viene / No viene, whether they eat
+  meat, who they bring, their WhatsApp number and invite, remove.
+- Date, start time and place show on top; tapping them edits them.
+- **"Vincular con mis personas"** (in that window) ties a name to a saved person, likely matches first.
   The saved name and number come along; carne too, unless they already answered. The link is
   kept with each asado (`asado_participants.person_id`), closed ones included, so attendance
   can be counted later. Removing someone from "Mis personas" also drops their links.
@@ -31,8 +33,11 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 - A warning when there is meat but nobody eats it.
 
 ### Cobrar
-- What each person owes or gets back, counting what they spent. Mark it as paid or returned;
-  if a gasto is added later, only the difference is asked for.
+- Who pays whom. Whoever put in more than their share is paid directly by those who owe, the
+  one who put the most first, and the host pays like everybody else. The few pesos left from
+  rounding go to whoever put the most.
+- "Ya pagó" marks each payment and "Deshacer" undoes it; if a gasto is added later, only the
+  difference is asked for. Below, what each person had to pay and what they put.
 - **Cerrar asado** locks guests' changes and shows each one their bill. If some didn't answer,
   it asks who didn't come. **Mandar las cuentas** sends each amount by WhatsApp. **Reabrir** undoes it.
 
@@ -43,6 +48,11 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 - One link for the group, with "Copiar link" and "Compartir".
 - Shows who was sent the link and what they answered. "Cambiar link" makes a new one and the
   old one stops working.
+
+### Personas and Lugares
+- Screens of their own, apart from any asado. Personas: name, carne and WhatsApp number.
+- Lugares: a name and an address, suggested while typing (LocationIQ, through the server) or
+  written by hand. Editing a place updates every asado that uses it.
 
 ### General
 - Several asados, listed by date, soonest first; closed ones apart at the bottom with a 🔒. Three styles in Ajustes: Brasas (default), Mantel, Malbec.
@@ -61,9 +71,11 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 - "No voy" leaves the kilos and the split; what they spent is still credited. No answer counts
   as coming.
 - A new guest takes a free "Persona N" before the headcount grows.
-- They see the asado's name and date and who else is coming. Never phone numbers, "Mis
+- They see the asado's name, date, time, place (with a map link) and who else is coming.
+  Anyone with a link, the group's included, can see the address. Never phone numbers, "Mis
   personas" or other people's money.
-- Once the asado is closed, the same link shows what they owe or get back.
+- Once the asado is closed, the same link shows what they owe or get back, and
+  who they pay or who pays them.
 
 ## Security
 
@@ -84,7 +96,7 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 | Styles | `web/theme.js`, `web/styles.css` |
 | Invite page | `web/guest.html`, `web/guest.js` |
 | Installable app | `web/app.webmanifest`, `web/icons/` |
-| Private API | `api/app.js`, `api/invites.js` |
+| Private API | `api/app.js`, `api/invites.js`, `api/places.js` |
 | Public API | `api/guest.js` |
 | Shared: headers, limits, database, input checks | `api/http.js`, `api/store.js`, `api/validate.js` |
 | Tables | `api/schema.sql` |
@@ -93,6 +105,8 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 
 ## Still open
 
+- Set `LOCATIONIQ_KEY` in the server's `api/.env` (see `api/README.md`); until then addresses are
+  typed by hand. The search was only tested with made-up answers.
 - Not tried yet on real devices: sending with the real WhatsApp app, and the installed app on
   a phone. Both were only tested in a desktop browser.
 - Not confirmed on the live app (it needs the password): that a saved "+1" and a link to a saved

@@ -43,13 +43,16 @@ uses `node:22-alpine`.
 
 ## Data model
 
-- **people**: `id` (client text id), `name`, `last_name`, `come_carne`, `phone`
-- **asados**: `id`, `name`, `event_date`, `grams`, `closed`, `invite_key`, `version`, timestamps
+- **people**: `id` (client text id), `name`, `last_name`, `come_carne`, `phone`, `is_me` (the organizer)
+- **places**: `id`, `name`, `address`
+- **asados**: `id`, `name`, `event_date`, `event_time`, `place_id`→places, `grams`, `closed`, `invite_key`, `version`, timestamps
 - **expenses**: `id`, `asado_id`→asados, `description`, `price`, `es_carne`, `paid_by`, `position`
 - **asado_participants**: `id`, `asado_id`→asados, `person_id`→people (nullable, the
   roster link), `name`, `come_carne`, `pagado`, `paid_amount`, `is_host`, `rsvp`, `position`,
   `plus` (people they bring), `plus_veg` (of them, without meat), `plus_places` (unnamed
   places those took, given back when lowered)
+- **payments**: `asado_id`→asados, `from_id`, `to_id`, `amount`: what one already gave another
+  (`paid_amount` is the older form, read as paid to the organizer)
 - **invites**: `participant_id`, `asado_id`→asados, `key`, `claimed`, `sent`, `billed`
 
 Primary keys are **client-supplied text ids** (frontend already generates them), so
@@ -59,6 +62,7 @@ Primary keys are **client-supplied text ids** (frontend already generates them),
 
 - `GET /api/health` — no auth, reachability check
 - People: `GET/POST /api/people`, `PUT/DELETE /api/people/:id`
+- Places: `GET/POST /api/places`, `PUT/DELETE /api/places/:id`, `POST /api/places/search`
 - Asados: `GET/POST /api/asados`, `GET/PUT/DELETE /api/asados/:id`
 - `PUT /api/asados/:id` does a **full transactional replace** of that asado's
   expenses + participants, and refuses (409) if the caller's `version` is stale.
@@ -75,8 +79,9 @@ in `api/test`), `app.js` (screen, storage, syncing).
 - **Saving:** every change goes to localStorage, then to the server with the version it
   started from. If another device saved first, the server answers 409 and the client
   merges both sets of changes. Unsent changes are retried, also after a reload.
-- **Payments:** each person stores the amount settled (`paid_amount`), so a later gasto
-  shows the difference. "Soy yo" (`is_host`) marks the organizer, who fronted every
+- **Payments:** balances add up to zero and `split()` in `logic.js` turns them into who pays
+  whom, whoever put the most first. What was paid is stored per pair, so a later gasto shows
+  the difference. The organizer (`is_me`, `is_host`) is in every open asado and fronted every
   gasto without a payer.
 - **Themes:** Brasas (default), Mantel, Malbec; chosen in Ajustes, kept per device.
 - **Installable:** `app.webmanifest` and `icons/`. No service worker, so it needs a connection

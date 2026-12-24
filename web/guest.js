@@ -80,7 +80,8 @@
   let drawn = '';
   function render() {
     const a = data.asado;
-    const html = `<h1>${esc(a.name)}</h1>${a.event_date ? `<p class="when">${esc(L.longDate(a.event_date))}</p>` : ''}
+    const when = [a.event_date && L.longDate(a.event_date), a.event_time && a.event_time + ' hs'].filter(Boolean).join(', ');
+    const html = `<h1>${esc(a.name)}</h1>${when ? `<p class="when">${esc(when)}</p>` : ''}${a.place ? placeHtml(a.place) : ''}
       ${data.kind === 'group' ? groupHtml(a) : personHtml(a)}`;
     if (html !== drawn) {
       const focus = document.activeElement && document.activeElement.id;
@@ -110,6 +111,10 @@
     return plus ? `Listo, contamos con ustedes ${plus + 1}. La cuenta te llega por los ${plus + 1}.` : 'Listo, contamos con vos.';
   }
 
+  function placeHtml(p) {
+    return `<p class="when"><b>${esc(p.name)}</b>${p.address ? `<br>${esc(p.address)}<br><a href="${esc(L.mapLink(p.address))}" target="_blank" rel="noopener noreferrer">Ver en el mapa</a>` : ''}</p>`;
+  }
+
   function groupHtml(a) {
     if (a.closed) return '<h2>Ya se cerró</h2><p>Para ver tu cuenta, abrí el link que te mandó quien te invitó.</p>';
     return `<h2>¿Quién sos?</h2>
@@ -124,11 +129,13 @@
 
   function billHtml(b) {
     const text = fmt(Math.abs(b.balance));
-    const title = b.balance > L.CENT ? 'Tenés que pagar' : b.balance < -L.CENT ? 'Te devuelven' : 'Estás a mano';
+    const title = b.balance > L.CENT ? 'Tenés que pagar' : b.balance < -L.CENT ? 'Te tienen que pagar' : 'Estás a mano';
+    const moves = b.pay.length ? ['Pagale a', b.pay] : ['Te paga', b.get];
     return `<div class="sum" role="status"><span>${title}</span><b class="${text.length > 8 ? 'long' : ''}">${b.balance ? esc(text) : '✓'}</b></div>
+      ${moves[1].map((m) => `<div class="row"><span class="grow"><small>${moves[0]}</small>${esc(m.name)}</span><span class="num">${esc(fmt(m.amount))}</span></div>`).join('')}
       <dl><dt>Te toca${b.heads > 1 ? ` (son ${b.heads})` : ''}</dt><dd>${esc(fmt(b.share))}</dd>
         ${b.put ? `<dt>Gastaste</dt><dd>${esc(fmt(b.put))}</dd>` : ''}
-        ${b.settled > 0 ? `<dt>Ya pagaste</dt><dd>${esc(fmt(b.settled))}</dd>` : b.settled < 0 ? `<dt>Ya te devolvieron</dt><dd>${esc(fmt(-b.settled))}</dd>` : ''}</dl>`;
+        ${b.settled > 0 ? `<dt>Ya pagaste</dt><dd>${esc(fmt(b.settled))}</dd>` : b.settled < 0 ? `<dt>Ya te pagaron</dt><dd>${esc(fmt(-b.settled))}</dd>` : ''}</dl>`;
   }
 
   function personHtml(a) {

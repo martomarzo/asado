@@ -49,6 +49,14 @@ function date(v) {
   return v;
 }
 
+// undefined = not sent (an older page): keep what is stored.
+function time(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new invalid('event_time');
+  return v;
+}
+
 function rows(v, field, parse) {
   if (v == null) return [];
   if (!Array.isArray(v) || v.length > MAX_ROWS) throw new invalid(field);
@@ -63,6 +71,13 @@ export function parsePerson(body) {
     come_carne: flag(b.come_carne, 'come_carne', true),
     phone: phone(b.phone),
   };
+}
+export function parsePlace(body) {
+  const b = object(body, 'body');
+  return { name: text(b.name, 'name', { max: 120, required: true }).trim(), address: text(b.address, 'address', { max: 300 }).trim() };
+}
+export function parseSearch(body) {
+  return text(object(body, 'body').q, 'q', { max: 200 }).trim().replace(/\s+/g, ' ');
 }
 // null = not sent, keep what is stored.
 function phone(v) {
@@ -105,6 +120,8 @@ export function parseAsadoHeader(body) {
   return {
     name: text(b.name, 'name', { required: true }),
     event_date: date(b.event_date),
+    event_time: time(b.event_time),
+    place_id: b.place_id === undefined ? undefined : optionalId(b.place_id, 'place_id'),
     grams: b.grams == null ? 400 : whole(b.grams, 'grams', 5000),
   };
 }
@@ -135,6 +152,12 @@ export function parseAsado(body) {
       plus: few(p.plus, 'participants.plus'),
       plus_veg: few(p.plus_veg, 'participants.plus_veg'),
       plus_places: few(p.plus_places, 'participants.plus_places'),
+    })),
+    // undefined = not sent (an older page): keep what is stored.
+    payments: body.payments === undefined ? undefined : rows(body.payments, 'payments', (m) => ({
+      from_id: optionalId(m.from_id, 'payments.from_id') || '',
+      to_id: optionalId(m.to_id, 'payments.to_id') || '',
+      amount: money(m.amount, 'payments.amount', 0.01),
     })),
   };
 }

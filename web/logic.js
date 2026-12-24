@@ -62,6 +62,7 @@
         pagado: p.pagado, saldado: p.paid_amount, soyYo: p.is_host, rsvp: p.rsvp || null,
         plus: p.plus || 0, plusVeg: p.plus_veg || 0, plusPlaces: p.plus_places || 0,
       })),
+      pagos: (a.payments || []).map((m) => ({ id: m.from_id + '>' + m.to_id, from: m.from_id, to: m.to_id, monto: m.amount })),
     });
   }
 
@@ -73,59 +74,123 @@
   // Round UP to whole pesos (17.82 -> 18); the epsilon absorbs float noise.
   function roundUp(n) { return Math.ceil(n - 1e-6); }
 
+  const cents = (n) => Math.round(n * 100) / 100;
+
   // Everyone who comes splits the non-meat total; meat-eaters also split the meat. Whoever
-  // fronted an expense is credited for it, and expenses with nobody assigned were
-  // paid by the host ("Soy yo"). `balance` is what is still open with each person:
-  // positive = they owe the host, negative = the host owes them.
+  // fronted an expense is credited for it; expenses with nobody assigned were paid by the
+  // organizer (`soyYo`, or '' in old asados that didn't say who it was).
+  // `balance` is what is still open with each person: positive = they owe, negative = they are
+  // owed. They always add up to zero, and `transfers` says who pays whom to get there: those
+  // who are owed are paid directly, whoever put in the most first.
   function split(state) {
     const price = (g) => Number(g.precio) || 0;
     const host = state.personas.find((p) => p.soyYo) || null;
+    const org = host ? host.id : '';
     const ids = new Set(state.personas.map((p) => p.id));
+    const who = (id) => (id && ids.has(id) ? id : org);
     const total = state.gastos.reduce((s, g) => s + price(g), 0);
     const carne = state.gastos.filter((g) => g.esCarne).reduce((s, g) => s + price(g), 0);
     const n = headcount(state);
     const nCarne = sum(state.personas, eaters);
     const base = roundUp(n ? (total - carne) / n : 0);
     const extra = roundUp(nCarne ? carne / nCarne : 0);
+    // Meat was bought but nobody is marked as eating it: nobody would pay for it.
+    const carneSinDueno = n > 0 && carne > CENT && nCarne === 0 ? carne : 0;
 
-    const put = {};
-    state.gastos.forEach((g) => {
-      const who = g.paidBy && ids.has(g.paidBy) ? g.paidBy : host && host.id;
-      if (who) put[who] = (put[who] || 0) + price(g);
+    const parties = state.personas.map((p) => ({ id: p.id, share: heads(p) * base + eaters(p) * extra, put: 0, settled: 0 }));
+    if (!host) parties.push({ id: '', share: 0, put: 0, settled: 0 });
+    const by = new Map(parties.map((x) => [x.id, x]));
+    state.gastos.forEach((g) => { by.get(who(g.paidBy)).put += price(g); });
+    (state.pagos || []).forEach((m) => { by.get(who(m.from)).settled += m.monto; by.get(who(m.to)).settled -= m.monto; });
+
+    // Shares round up, so together they are a few pesos over: that goes to whoever put the most.
+    const ranked = [...parties].sort((a, b) => b.put - a.put || (b.id === org) - (a.id === org));
+    const sobra = n && !carneSinDueno ? cents(Math.max(0, sum(parties, (x) => x.share) - total)) : 0;
+    if (sobra) ranked[0].share -= sobra;
+
+    const people = {};
+    parties.forEach((x) => {
+      const neto = cents(x.share - x.put);
+      people[x.id] = { share: cents(x.share), put: x.put, neto, settled: cents(x.settled), balance: cents(neto - x.settled), pay: [], get: [] };
     });
-
-    const out = {
-      total, carne, resto: total - carne, n, nCarne, base, extra, hostId: host && host.id,
-      people: {}, falta: 0, nFalta: 0, cobrado: 0, devolver: 0, nDevolver: 0, sobra: 0,
-      // Meat was bought but nobody is marked as eating it: nobody would pay for it.
-      carneSinDueno: n > 0 && carne > CENT && nCarne === 0 ? carne : 0,
+    // The order never depends on what was already paid, so marking one payment as done
+    // doesn't change who the others have to pay.
+    const transfers = [];
+    const owed = ranked.map((x) => ({ id: x.id, left: -people[x.id].balance })).filter((x) => x.left > CENT);
+    parties.forEach((x) => {
+      let left = people[x.id].balance;
+      while (left > CENT && owed.length) {
+        const amount = cents(Math.min(left, owed[0].left));
+        transfers.push({ from: x.id, to: owed[0].id, amount });
+        people[x.id].pay.push({ id: owed[0].id, amount });
+        people[owed[0].id].get.push({ id: x.id, amount });
+        left = cents(left - amount);
+        owed[0].left = cents(owed[0].left - amount);
+        if (owed[0].left <= CENT) owed.shift();
+      }
+    });
+    return {
+      total, carne, resto: total - carne, n, nCarne, base, extra, hostId: host && host.id, topId: ranked.length ? ranked[0].id : '',
+      people, transfers, sobra, carneSinDueno,
+      falta: cents(sum(transfers, (t) => t.amount)), nFalta: transfers.length, pagado: cents(sum(state.pagos || [], (m) => m.monto)),
+      listo: n > 0 && total > 0 && !carneSinDueno && !transfers.length,
     };
-    let shares = 0;
-    state.personas.forEach((p) => {
-      const share = heads(p) * base + eaters(p) * extra;
-      const paid = put[p.id] || 0;
-      const settled = Number(p.saldado) || 0;
-      const balance = Math.round((share - paid - settled) * 100) / 100;
-      shares += share;
-      out.people[p.id] = { share, put: paid, neto: share - paid, settled, balance };
-      if (p.soyYo) return;
-      if (balance > CENT) { out.falta += balance; out.nFalta++; }
-      if (balance < -CENT) { out.devolver -= balance; out.nDevolver++; }
-      if (settled > 0) out.cobrado += settled;
-    });
-    out.sobra = n && !out.carneSinDueno ? Math.max(0, shares - total) : 0;
-    out.listo = n > 0 && total > 0 && !out.carneSinDueno && !out.nFalta && !out.nDevolver;
-    return out;
   }
 
-  // Older asados only stored "paid: yes/no". Read that as "paid what was due".
+  // Money that already changed hands, one record per pair ({ id, from, to, monto }).
+  function addPago(state, from, to, monto) {
+    monto = cents(monto);
+    if (Math.abs(monto) <= CENT || from === to) return;
+    if (monto < 0) { [from, to] = [to, from]; monto = -monto; }
+    const id = from + '>' + to;
+    const same = state.pagos.find((m) => m.id === id);
+    if (same) same.monto = cents(same.monto + monto); else state.pagos.push({ id, from, to, monto });
+  }
+
+  // Before payments between people, each person had one amount settled with the host
+  // (`saldado`) and, before that, only "paid: yes/no", read as "paid what was due".
   function upgradePayments(state) {
-    const s = split({ ...state, personas: state.personas.map((p) => ({ ...p, saldado: 0 })) });
+    state.pagos = state.pagos || [];
+    const s = split({ ...state, pagos: [] });
     state.personas.forEach((p) => {
-      if (p.saldado == null) p.saldado = p.pagado ? s.people[p.id].neto : 0;
-      delete p.pagado;
+      const due = s.people[p.id].neto;
+      let paid = p.saldado == null ? (p.pagado ? due : 0) : p.saldado;
+      // Settled in full back then, when the rounding stayed with the host.
+      if (p.id === s.topId && paid && Math.abs(paid - due - s.sobra) <= CENT) paid = due;
+      if (!p.soyYo) addPago(state, p.id, s.hostId || '', paid);
+      delete p.saldado; delete p.pagado;
     });
     return state;
+  }
+
+  // ---- The organizer ----
+  // Every open asado has them, always coming. `me` is their saved entry: { id, name, comeCarne };
+  // without an id (no server) whoever is marked stays. Returns whether anything changed.
+  // `spareId` makes two devices that add them at once add the same one.
+  function ensureHost(state, me, spareId) {
+    const was = state.personas.find((p) => p.soyYo);
+    if (!me.id && was) return false;
+    const before = JSON.stringify(state), full = me.name.trim().toLowerCase();
+    let p = state.personas.find((x) => me.id && x.personId === me.id)
+      || (was && (isUnnamed(was) || was.nombre === 'Yo' || alike(was.nombre, me.name)) ? was : null)
+      || state.personas.find((x) => !x.personId && x.nombre.trim().toLowerCase() === full);
+    if (!p) {
+      p = freePlaces(state).pop();
+      if (p) state.personas.splice(state.personas.indexOf(p), 1);
+      else p = { ...newPersona(state.personas, me.name), id: spareId || uid(), comeCarne: me.comeCarne !== false };
+      state.personas.unshift(p);
+    }
+    // What counted as the organizer's stays with whoever that was until now.
+    const owner = was ? was.id : p.id;
+    if (owner !== p.id) state.gastos.forEach((g) => { if (!g.paidBy) g.paidBy = owner; });
+    const old = state.pagos || [];
+    state.pagos = [];
+    old.forEach((m) => addPago(state, m.from || owner, m.to || owner, m.monto));
+    state.personas.forEach((x) => { x.soyYo = x === p; });
+    p.personId = me.id || null;
+    p.nombre = me.name;
+    if (p.rsvp === 'no') p.rsvp = null;
+    return JSON.stringify(state) !== before;
   }
 
   // ---- Headcount ----
@@ -139,13 +204,13 @@
       while (used.has('Persona ' + i)) i++;
       nombre = 'Persona ' + i;
     }
-    return { id: uid(), personId: null, nombre, comeCarne: true, saldado: 0, soyYo: false, rsvp: null, plus: 0, plusVeg: 0, plusPlaces: 0 };
+    return { id: uid(), personId: null, nombre, comeCarne: true, soyYo: false, rsvp: null, plus: 0, plusVeg: 0, plusPlaces: 0 };
   }
 
   // Unnamed places nothing depends on, last first.
   function freePlaces(state) {
-    const payers = new Set(state.gastos.map((g) => g.paidBy));
-    return state.personas.filter((p) => isUnnamed(p) && p.rsvp !== 'no' && !p.soyYo && !p.saldado && !p.plus && !payers.has(p.id)).reverse();
+    const payers = new Set([...state.gastos.map((g) => g.paidBy), ...(state.pagos || []).flatMap((m) => [m.from, m.to])]);
+    return state.personas.filter((p) => isUnnamed(p) && p.rsvp !== 'no' && !p.soyYo && !p.plus && !payers.has(p.id)).reverse();
   }
 
   // How many someone brings. Each one takes an unnamed place if there is one, so the total
@@ -210,13 +275,20 @@
     const [y, m, d] = iso.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '');
   }
+  // "el domingo 4 de octubre a las 13:00"
+  const whenText = (meta) => [meta.event_date && 'el ' + longDate(meta.event_date), meta.event_time && 'a las ' + meta.event_time].filter(Boolean).join(' ');
+  const whereText = (place) => (place ? 'en ' + place.name + (place.address ? ' (' + place.address + ')' : '') : '');
+  const mapLink = (address) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
   function inviteText(name, meta, url) {
-    return (name ? 'Hola ' + name + '! ' : 'Hola! ') + 'Te invito a “' + meta.name + '”' + (meta.event_date ? ', el ' + longDate(meta.event_date) : '')
+    return (name ? 'Hola ' + name + '! ' : 'Hola! ') + 'Te invito a “' + meta.name + '”' + [whenText(meta), whereText(meta.place)].filter(Boolean).map((t) => ', ' + t).join('')
       + '. Confirmá acá si venís y cargá lo que gastes:\n' + url;
   }
-  function billText(name, meta, balance, url, count) {
+  // `moves`: { pay, get }, each a list of { name, amount }.
+  function billText(name, meta, moves, url, count) {
+    const { pay, get } = moves, list = (all) => all.join(', ').replace(/, ([^,]*)$/, ' y $1');
     return 'Hola ' + name + '! Ya está la cuenta de “' + meta.name + '”' + (count > 1 ? ' (son ' + count + ')' : '') + ': '
-      + (balance > CENT ? 'te toca pagar ' + fmt(balance) : balance < -CENT ? 'te tengo que devolver ' + fmt(-balance) : 'estás a mano')
+      + (pay.length ? 'te toca pagar ' + list(pay.map((m) => fmt(m.amount) + ' a ' + m.name))
+        : get.length ? 'te tienen que pagar ' + fmt(sum(get, (m) => m.amount)) + ' (' + get.map((m) => m.name + ' ' + fmt(m.amount)).join(', ') + ')' : 'estás a mano')
       + '. El detalle:\n' + url;
   }
 
@@ -266,6 +338,8 @@
     const ids = new Set(personas.map((p) => p.id));
     const gastos = mergeList(base.gastos, mine.gastos, theirs.gastos)
       .map((g) => (g.paidBy && !ids.has(g.paidBy) ? { ...g, paidBy: '' } : g));
+    const pagos = mergeList(base.pagos || [], mine.pagos || [], theirs.pagos || [])
+      .filter((m) => (!m.from || ids.has(m.from)) && (!m.to || ids.has(m.to)));
     // Both devices may have used the same "Persona N", or marked a different host.
     const names = new Set();
     let host = false;
@@ -277,12 +351,12 @@
       if (p.soyYo && host) personas[i] = { ...p, soyYo: false };
       host = host || p.soyYo;
     });
-    return { gastos, personas, meta: mergeFields(base.meta, mine.meta, theirs.meta) };
+    return { gastos, personas, pagos, meta: mergeFields(base.meta, mine.meta, theirs.meta) };
   }
 
   const api = {
     CENT, DEFAULT_GRAMS, uid, esc, parsePrice, priceInput, fmt, fmtKg, kilos, split,
-    going, heads, headcount, setPlus, MAX_PLUS, fromRows, parsePhone, waLink, longDate, inviteText, billText, upgradePayments, isUnnamed, newPersona, setCount, shiftNoMeat, sortAsados, alike, merge,
+    going, heads, headcount, setPlus, MAX_PLUS, fromRows, parsePhone, waLink, longDate, inviteText, mapLink, billText, upgradePayments, addPago, ensureHost, isUnnamed, newPersona, setCount, shiftNoMeat, sortAsados, alike, merge,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Asado = api;

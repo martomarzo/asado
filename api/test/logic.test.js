@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const L = createRequire(import.meta.url)('../../web/logic.js');
 
-const person = (id, o = {}) => ({ id, personId: null, nombre: id, comeCarne: true, saldado: 0, soyYo: false, ...o });
+const person = (id, o = {}) => ({ id, personId: null, nombre: id, comeCarne: true, soyYo: false, ...o });
 const spend = (id, precio, o = {}) => ({ id, nombre: id, precio, esCarne: false, paidBy: '', ...o });
 
 test('prices are read the way Argentines type them', () => {
@@ -17,18 +17,64 @@ test('only meat-eaters pay for meat, rounding up', () => {
   const s = L.split({ personas: [person('a'), person('b'), person('c', { comeCarne: false })], gastos: [spend('x', 100), spend('m', 101, { esCarne: true })] });
   assert.equal(s.people.a.share, 34 + 51);
   assert.equal(s.people.c.share, 34);
-  assert.equal(s.falta, 85 + 85 + 34);
+  assert.equal(s.falta, 85 + 85 + 34, 'the rounding goes to whoever fronted the money');
   assert.equal(s.sobra, 204 - 201);
 });
 
+// What everybody ends up paying, by name: "ana>juan 500".
+const moves = (s) => s.transfers.map((t) => `${t.from}>${t.to} ${t.amount}`);
+
+test('whoever paid more than the host is paid by everybody, the host too', () => {
+  const st = { personas: [person('yo', { soyYo: true }), person('juan'), person('ana'), person('leo')], gastos: [spend('carne', 9000, { paidBy: 'juan' }), spend('pan', 1000)], pagos: [] };
+  const s = L.split(st);
+  assert.deepEqual(moves(s), ['yo>juan 1500', 'ana>juan 2500', 'leo>juan 2500']);
+  assert.deepEqual([s.people.yo.balance, s.people.juan.balance], [1500, -6500]);
+});
+
+test('with two people owed, the one who put the most goes first', () => {
+  const st = { personas: [person('yo', { soyYo: true }), person('juan'), person('ana'), person('leo')], gastos: [spend('a', 3000), spend('b', 5000, { paidBy: 'juan' })], pagos: [] };
+  assert.deepEqual(moves(L.split(st)), ['ana>juan 2000', 'leo>juan 1000', 'leo>yo 1000']);
+});
+
+test('marking a payment never changes who the others pay', () => {
+  const st = { personas: [person('yo', { soyYo: true }), ...['a', 'b', 'c', 'd', 'e'].map((x) => person(x))], gastos: [spend('x', 7001), spend('y', 6400.5, { paidBy: 'b' }), spend('z', 900, { paidBy: 'd' })], pagos: [] };
+  const all = moves(L.split(st));
+  assert.ok(all.length >= 4);
+  for (const first of L.split(st).transfers) {
+    const now = { ...st, pagos: [] };
+    L.addPago(now, first.from, first.to, first.amount);
+    assert.deepEqual(moves(L.split(now)), all.filter((m) => m !== `${first.from}>${first.to} ${first.amount}`));
+  }
+  for (const t of L.split(st).transfers) L.addPago(st, t.from, t.to, t.amount);
+  assert.equal(L.split(st).listo, true);
+});
+
+test('balances always add up to zero and nobody is paid too much', () => {
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  for (let i = 0; i < 400; i++) {
+    const personas = Array.from({ length: 1 + rnd(9) }, (_, k) => person('p' + k, { soyYo: k === 0 && i % 5 > 0, comeCarne: rnd(4) > 0, rsvp: rnd(6) ? null : 'no', plus: rnd(5) ? 0 : 2 }));
+    const gastos = Array.from({ length: rnd(6) }, (_, k) => spend('g' + k, rnd(9000000) / 100, { esCarne: !!rnd(2), paidBy: rnd(3) ? 'p' + rnd(personas.length) : '' }));
+    const s = L.split({ personas, gastos, pagos: [] });
+    if (!s.n || s.carneSinDueno) continue;
+    const open = Object.values(s.people).map((x) => x.balance);
+    assert.ok(Math.abs(open.reduce((a, b) => a + b, 0)) < 0.02, 'zero in case ' + i);
+    for (const [id, x] of Object.entries(s.people)) {
+      const net = s.transfers.reduce((t, m) => t + (m.from === id ? m.amount : 0) - (m.to === id ? m.amount : 0), 0);
+      assert.ok(Math.abs(net - x.balance) < 0.02, `case ${i}, ${id}`);
+    }
+  }
+});
+
 test('someone who paid stays credited for that amount only', () => {
-  const st = { personas: [person('a', { saldado: 1000 }), person('b', { saldado: 1000 })], gastos: [spend('x', 2000)] };
+  const st = { personas: [person('yo', { soyYo: true }), person('a')], gastos: [spend('x', 2000)], pagos: [] };
+  L.addPago(st, 'a', 'yo', 1000);
   assert.equal(L.split(st).listo, true);
   st.gastos.push(spend('y', 20000));
   const s = L.split(st);
   assert.equal(s.listo, false);
-  assert.equal(s.falta, 20000);
-  assert.equal(s.cobrado, 2000);
+  assert.deepEqual(moves(s), ['a>yo 10000']);
+  assert.equal(s.pagado, 1000);
 });
 
 test('meat nobody eats is reported instead of vanishing', () => {
@@ -44,16 +90,47 @@ test('the host is never asked to pay themselves', () => {
   assert.equal(s.people.yo.put, 1000);
 });
 
-test('money fronted by a guest is given back', () => {
-  const s = L.split({ personas: [person('a'), person('b')], gastos: [spend('x', 1000, { paidBy: 'a' })] });
-  assert.equal(s.people.a.balance, -500);
-  assert.equal(s.devolver, 500);
+test('an old asado without a host still owes whoever fronted money', () => {
+  const s = L.split({ personas: [person('a'), person('b')], gastos: [spend('x', 1000, { paidBy: 'a' }), spend('y', 200)] });
+  assert.equal(s.people.a.balance, -400);
+  assert.deepEqual(moves(s), ['b>a 400', 'b> 200']);
 });
 
-test('old "paid" marks become the amount due then', () => {
-  const st = L.upgradePayments({ personas: [person('a', { pagado: true, saldado: null }), person('b', { pagado: false, saldado: null })], gastos: [spend('x', 1000)] });
-  assert.equal(st.personas[0].saldado, 500);
-  assert.equal(st.personas[1].saldado, 0);
+test('what was settled with the host before becomes payments', () => {
+  const st = L.upgradePayments({ personas: [person('yo', { soyYo: true, saldado: 0 }), person('a', { pagado: true, saldado: null }), person('b', { pagado: false, saldado: null }), person('c', { saldado: -50 })], gastos: [spend('x', 1000)] });
+  assert.deepEqual(st.pagos, [{ id: 'a>yo', from: 'a', to: 'yo', monto: 250 }, { id: 'yo>c', from: 'yo', to: 'c', monto: 50 }]);
+  assert.ok(!('saldado' in st.personas[1]));
+  assert.deepEqual(L.upgradePayments(structuredClone(st)), st, 'only once');
+  // Everybody was settled, with the rounding left to the host: it stays settled.
+  const old = L.upgradePayments({ personas: [person('yo', { soyYo: true, saldado: 0 }), person('a', { saldado: -66 }), person('b', { saldado: 34 })], gastos: [spend('x', 100, { paidBy: 'a' })] });
+  const s = L.split(old);
+  assert.equal(s.people.a.balance, 0);
+});
+
+const ME = { id: 'r-me', name: 'Martin Marzorati', comeCarne: true };
+test('the organizer is in every asado, once, and always the same person', () => {
+  const st = { personas: [], gastos: [], pagos: [] };
+  assert.equal(L.ensureHost(st, ME, 'yo-1'), true);
+  assert.deepEqual(st.personas.map((p) => [p.id, p.nombre, p.personId, p.soyYo]), [['yo-1', 'Martin Marzorati', 'r-me', true]]);
+  assert.equal(L.ensureHost(st, ME, 'yo-1'), false, 'nothing left to change');
+  L.setCount(st, 1);
+  assert.equal(L.setCount(st, 0), 1, 'the counter never removes them');
+
+  const places = { personas: [person('a', { nombre: 'Persona 1' }), person('b', { nombre: 'Ana' }), person('c', { nombre: 'Persona 2' })], gastos: [], pagos: [] };
+  L.ensureHost(places, ME, 'x');
+  assert.deepEqual([places.personas.length, places.personas[0].id], [3, 'a'], 'takes a place without a name');
+
+  const short = { personas: [person('b', { nombre: 'Ana' }), person('a', { nombre: 'Martin', soyYo: true, rsvp: 'no' })], gastos: [spend('x', 5)], pagos: [] };
+  L.ensureHost(short, ME, 'x');
+  assert.deepEqual([short.personas.length, short.personas[1].nombre, short.personas[1].rsvp, short.gastos[0].paidBy], [2, 'Martin Marzorati', null, '']);
+});
+
+test('if someone else was marked as the organizer, what they paid stays theirs', () => {
+  const st = { personas: [person('j', { nombre: 'Juan', soyYo: true }), person('a')], gastos: [spend('x', 900)], pagos: [{ id: 'a>j', from: 'a', to: 'j', monto: 100 }] };
+  L.ensureHost(st, ME, 'yo-1');
+  assert.deepEqual(st.personas.map((p) => [p.id, p.soyYo]), [['yo-1', true], ['j', false], ['a', false]]);
+  assert.equal(st.gastos[0].paidBy, 'j');
+  assert.deepEqual(moves(L.split(st)), ['yo-1>j 300', 'a>j 200']);
 });
 
 test('the counter creates people and never removes anyone who matters', () => {
@@ -63,7 +140,7 @@ test('the counter creates people and never removes anyone who matters', () => {
   assert.equal(new Set(st.personas.map((p) => p.id)).size, 12);
   assert.equal(L.kilos(st, 400), 4.8);
   st.personas[11].nombre = 'Ana';
-  st.personas[10].saldado = 5;
+  st.pagos = [{ id: 'x', from: st.personas[10].id, to: '', monto: 5 }];
   st.gastos.push(spend('x', 1, { paidBy: st.personas[9].id }));
   assert.equal(L.setCount(st, 2), 1);
   assert.deepEqual(st.personas.map((p) => p.nombre), ['Persona 10', 'Persona 11', 'Ana']);
@@ -77,11 +154,11 @@ test('two devices: both sets of changes survive', () => {
   const doc = (personas, gastos = [], meta = { name: 'A', grams: 400 }) => ({ personas, gastos, meta });
   const base = doc([person('a'), person('b'), person('c')], [spend('x', 10, { paidBy: 'b' })]);
   const mine = doc([person('a', { nombre: 'Ana' }), person('b'), person('d')], [spend('x', 10, { paidBy: 'b' })], { name: 'A', grams: 500 });
-  const theirs = doc([person('a', { saldado: 9 }), person('c'), person('e')], [spend('x', 20, { paidBy: '' })], { name: 'B', grams: 400 });
+  const theirs = doc([person('a', { rsvp: 'yes' }), person('c'), person('e')], [spend('x', 20, { paidBy: '' })], { name: 'B', grams: 400 });
   const m = L.merge(base, mine, theirs);
   assert.deepEqual(m.personas.map((p) => p.id), ['a', 'e', 'd']);   // b deleted there, c deleted here
   assert.equal(m.personas[0].nombre, 'Ana');
-  assert.equal(m.personas[0].saldado, 9);
+  assert.equal(m.personas[0].rsvp, 'yes');
   assert.equal(m.gastos[0].precio, 20);
   assert.deepEqual(m.meta, { name: 'B', grams: 500 });
   const edited = L.merge(base, doc([person('a'), person('b', { nombre: 'Beto' }), person('c')]), doc([person('a'), person('c')]));
@@ -93,6 +170,13 @@ test('merging keeps placeholder names apart and one host', () => {
   const m = L.merge(base, { ...base, personas: [person('a', { nombre: 'Persona 1', soyYo: true })] }, { ...base, personas: [person('b', { nombre: 'Persona 1', soyYo: true })] });
   assert.equal(new Set(m.personas.map((p) => p.nombre)).size, 2);
   assert.equal(m.personas.filter((p) => p.soyYo).length, 1);
+});
+
+test('two devices: payments are merged, and dropped with their person', () => {
+  const pago = (from, to, monto) => ({ id: from + '>' + to, from, to, monto });
+  const doc = (ids, pagos) => ({ personas: ids.map((x) => person(x)), gastos: [], pagos, meta: {} });
+  const m = L.merge(doc(['a', 'b', 'c'], []), doc(['a', 'b', 'c'], [pago('a', 'b', 5), pago('c', 'b', 5)]), doc(['a', 'b'], [pago('a', 'b', 5)]));
+  assert.deepEqual(m.pagos, [pago('a', 'b', 5)]);
 });
 
 test('text is escaped for every HTML context used', () => {
@@ -127,9 +211,11 @@ test('invite messages carry the link intact', () => {
   const sent = new URL(L.waLink('34612345678', L.inviteText('Juan', meta, url)));
   assert.equal(sent.pathname, '/34612345678');
   assert.equal(sent.searchParams.get('text'), 'Hola Juan! Te invito a “Asado & vino”, el domingo 4 de octubre. Confirmá acá si venís y cargá lo que gastes:\n' + url);
-  assert.match(L.billText('Juan', meta, 1500, url), /te toca pagar \$1\.500\./);
-  assert.match(L.billText('Juan', meta, -1500, url), /te tengo que devolver \$1\.500\./);
-  assert.match(L.billText('Juan', meta, 0, url), /estás a mano\./);
+  assert.match(L.billText('Juan', meta, { pay: [{ name: 'Ana', amount: 1500 }, { name: 'mí', amount: 200 }], get: [] }, url), /te toca pagar \$1\.500 a Ana y \$200 a mí\./);
+  assert.match(L.billText('Juan', meta, { pay: [], get: [{ name: 'Ana', amount: 1000 }, { name: 'yo', amount: 500 }] }, url), /te tienen que pagar \$1\.500 \(Ana \$1\.000, yo \$500\)\./);
+  assert.match(L.billText('Juan', meta, { pay: [], get: [] }, url), /estás a mano\./);
+  const full = L.inviteText('Ana', { ...meta, event_time: '13:00', place: { name: 'Lo de Juan', address: 'Siempreviva 742' } }, url);
+  assert.ok(full.startsWith('Hola Ana! Te invito a “Asado & vino”, el domingo 4 de octubre a las 13:00, en Lo de Juan (Siempreviva 742). Confirmá'), full);
 });
 
 test('whoever brings people counts and pays for all of them', () => {

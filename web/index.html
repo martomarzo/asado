@@ -45,19 +45,25 @@
       <select id="asado-select" aria-label="Elegir asado" data-change="switch-asado"></select>
       <strong id="local-title">Asado en este navegador</strong>
       <button class="icon server-only" data-do="asado-new" aria-label="Nuevo asado" title="Nuevo asado">+</button>
-      <button class="icon server-only" data-do="asado-edit" aria-label="Editar asado: nombre, fecha, borrar" title="Editar asado">✎</button>
+      <button class="icon server-only" data-do="asado-edit" aria-label="Editar asado: nombre, fecha, hora, lugar, borrar" title="Editar asado">✎</button>
       <span id="status" role="status"></span>
-      <button class="top-link" data-do="settings">Ajustes</button>
     </div>
+    <nav class="sections" aria-label="Secciones">
+      <button class="server-only" data-do="section" data-section="asado" aria-current="page">Asados</button>
+      <button class="server-only" data-do="section" data-section="personas">Personas</button>
+      <button class="server-only" data-do="section" data-section="lugares">Lugares</button>
+      <button class="push" data-do="settings">Ajustes</button>
+    </nav>
   </header>
 
   <nav class="tabs" aria-label="Pasos" id="tabs"></nav>
 
-  <main class="page">
+  <main class="page" id="s-asado">
     <section id="p-gente" aria-labelledby="h-gente">
+      <div class="server-only" id="gente-when"></div>
       <h1 id="h-gente">¿Cuántos son?</h1>
       <div id="gente-top"></div>
-      <h2>Nombres <small>cuando quieras</small></h2>
+      <h2>Quiénes</h2>
       <button class="btn wide server-only" data-do="picker">Elegir de mis personas</button>
       <div id="gente-list"></div>
       <div class="invite-box server-only">
@@ -76,6 +82,19 @@
       <div id="cobrar-body"></div>
     </section>
   </main>
+
+  <main class="page" id="s-personas">
+    <h1>Mis personas</h1>
+    <p class="hint">La gente que invitás. Lo que cambies acá vale para los próximos asados.</p>
+    <button class="btn wide" data-do="contact">Agregar persona</button>
+    <div id="roster-list"></div>
+  </main>
+  <main class="page" id="s-lugares">
+    <h1>Mis lugares</h1>
+    <p class="hint">Elegís uno en cada asado y la dirección va en la invitación.</p>
+    <button class="btn wide" data-do="place">Agregar lugar</button>
+    <div id="place-list"></div>
+  </main>
 </div>
 
 <datalist id="roster-names"></datalist>
@@ -89,16 +108,6 @@
     <label data-theme="malbec"><input type="radio" name="theme" value="malbec" data-change="theme"><span>Malbec</span></label>
   </fieldset>
   <p class="hint">Se guarda en este dispositivo.</p>
-
-  <section class="server-only">
-    <h3>Mis personas</h3>
-    <p class="hint">Gente guardada para reusar entre asados.</p>
-    <form class="inline" data-submit="roster-add">
-      <input type="text" id="roster-new" maxlength="120" placeholder="Nombre y apellido" aria-label="Nombre y apellido" autocomplete="off">
-      <button class="btn">Agregar</button>
-    </form>
-    <div id="roster-list"></div>
-  </section>
 
   <section id="import-box" hidden>
     <h3>Importar datos de este navegador</h3>
@@ -124,12 +133,19 @@
     <h2 id="t-asado">Nuevo asado</h2>
     <label for="asado-name">Nombre</label>
     <input type="text" id="asado-name" maxlength="120" placeholder="Asado del domingo" autocomplete="off" required>
-    <span class="label">Fecha (opcional)</span>
-    <button type="button" class="btn wide" id="cal-toggle" data-do="cal-toggle" aria-expanded="false" aria-controls="cal">Sin fecha</button>
+    <div class="halves">
+      <div><span class="label">Fecha</span>
+        <button type="button" class="btn wide" id="cal-toggle" data-do="cal-toggle" aria-expanded="false" aria-controls="cal">Sin fecha</button></div>
+      <div class="server-only"><label for="asado-time">Hora de inicio</label>
+        <input type="time" id="asado-time"></div>
+    </div>
     <div id="cal" hidden></div>
+    <div class="server-only"><label for="asado-place">Lugar</label>
+      <select id="asado-place" data-change="asado-place"></select></div>
+    <p class="hint">Fecha, hora y lugar son opcionales. Lo que pongas va en la invitación.</p>
     <p class="error" id="asado-error" role="alert"></p>
     <div class="actions">
-      <button type="button" class="btn danger" id="asado-delete" data-do="asado-delete">Borrar asado</button>
+      <button type="button" class="btn danger" id="asado-delete" data-do="asado-delete" aria-label="Borrar asado">Borrar</button>
       <button type="button" class="btn push" data-do="close">Cancelar</button>
       <button class="btn primary">Guardar</button>
     </div>
@@ -159,6 +175,8 @@
 <dialog id="d-persona" aria-labelledby="t-persona">
   <form data-submit="persona-save">
     <h2 id="t-persona">Persona</h2>
+    <div id="p-who"><label for="p-name">Nombre</label>
+      <input type="text" id="p-name" maxlength="200" list="roster-names" autocomplete="off"></div>
     <div class="server-only" id="p-answer"><div class="choice" role="group" aria-label="¿Viene?">
       <button type="button" id="p-yes" data-do="p-rsvp" data-v="yes">Viene</button><button type="button" id="p-no" data-do="p-rsvp" data-v="no">No viene</button></div></div>
     <p class="hint" id="p-note" role="status"></p>
@@ -176,13 +194,10 @@
       </div></div>
     </div></div>
     <section id="p-invite" hidden></section>
-    <label for="p-name">Nombre</label>
-    <input type="text" id="p-name" maxlength="200" list="roster-names" autocomplete="off">
     <div class="server-only" id="p-link"></div>
-    <label class="check"><input type="checkbox" id="p-host"> Soy yo (el que organiza y cobra)</label>
     <label class="check" id="p-save-row"><input type="checkbox" id="p-save"> Guardar en mis personas</label>
     <div class="actions">
-      <button type="button" class="btn danger" data-do="persona-delete">Borrar</button>
+      <button type="button" class="btn danger" id="p-delete" data-do="persona-delete">Borrar</button>
       <button type="button" class="btn push" data-do="close">Cancelar</button>
       <button class="btn primary">Guardar</button>
     </div>
@@ -219,10 +234,47 @@
     <label for="phone">Número de WhatsApp, con código de país</label>
     <input type="tel" id="phone" maxlength="30" placeholder="+54 9 11 2345 6789" autocomplete="off" aria-describedby="phone-error">
     <p class="error" id="phone-error" role="alert"></p>
-    <button type="button" class="btn wide" id="phone-pick" data-do="phone-pick">Elegir de mis contactos</button>
+    <button type="button" class="btn wide" id="phone-pick" data-do="phone-pick" data-to="phone">Elegir de mis contactos</button>
     <p class="hint">Se guarda una sola vez, en “Mis personas”. Los invitados nunca lo ven.</p>
     <a class="btn wide" id="phone-skip" data-do="invite-sent" target="_blank" rel="noopener noreferrer">Mandar sin guardar el número</a>
     <div class="actions">
+      <button type="button" class="btn push" data-do="close">Cancelar</button>
+      <button class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-contact" aria-labelledby="t-contact">
+  <form data-submit="contact-save">
+    <h2 id="t-contact">Nueva persona</h2>
+    <label for="c-name">Nombre y apellido</label>
+    <input type="text" id="c-name" maxlength="120" autocomplete="off" required>
+    <label class="check"><input type="checkbox" id="c-meat"> Come carne</label>
+    <label for="c-phone">WhatsApp, con código de país (opcional)</label>
+    <input type="tel" id="c-phone" maxlength="30" placeholder="+54 9 11 2345 6789" autocomplete="off">
+    <button type="button" class="btn wide after" id="c-pick" data-do="phone-pick" data-to="c-phone">Elegir de mis contactos</button>
+    <p class="error" id="c-phone-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="c-delete" data-do="contact-delete">Borrar</button>
+      <button type="button" class="btn push" data-do="close">Cancelar</button>
+      <button class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-place" aria-labelledby="t-place">
+  <form data-submit="place-save">
+    <h2 id="t-place">Nuevo lugar</h2>
+    <label for="pl-name">Nombre</label>
+    <input type="text" id="pl-name" maxlength="120" placeholder="Lo de Juan" autocomplete="off" required>
+    <label for="pl-address">Dirección</label>
+    <input type="text" id="pl-address" maxlength="300" placeholder="Calle, número y ciudad" autocomplete="off" data-input="address" aria-describedby="pl-note">
+    <div id="pl-results"></div>
+    <p class="hint" id="pl-note" role="status"></p>
+    <p class="hint credit"><a href="https://locationiq.com" target="_blank" rel="noopener noreferrer">Search by LocationIQ.com</a></p>
+    <p class="error" id="pl-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="pl-delete" data-do="place-delete">Borrar</button>
       <button type="button" class="btn push" data-do="close">Cancelar</button>
       <button class="btn primary">Guardar</button>
     </div>

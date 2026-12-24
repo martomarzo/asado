@@ -42,7 +42,9 @@ export async function transaction(pool, fn) {
 
 export async function readAsado(db, id) {
   const a = await db.query(
-    'select id, name, event_date::text as event_date, grams, closed, version from asados where id = $1', [id]);
+    `select a.id, a.name, a.event_date::text as event_date, to_char(a.event_time, 'HH24:MI') as event_time, a.grams, a.closed, a.version,
+       a.place_id, case when p.id is null then null else json_build_object('name', p.name, 'address', p.address) end as place
+     from asados a left join places p on p.id = a.place_id where a.id = $1`, [id]);
   if (!a.rows.length) return null;
   const expenses = await db.query(
     `select id, description, price::float8 as price, es_carne, paid_by
@@ -50,5 +52,7 @@ export async function readAsado(db, id) {
   const participants = await db.query(
     `select id, person_id, name, come_carne, pagado, paid_amount::float8 as paid_amount, is_host, rsvp, plus, plus_veg, plus_places
      from asado_participants where asado_id = $1 order by position`, [id]);
-  return { ...a.rows[0], expenses: expenses.rows, participants: participants.rows };
+  const payments = await db.query(
+    'select from_id, to_id, amount::float8 as amount from payments where asado_id = $1 order by from_id, to_id', [id]);
+  return { ...a.rows[0], expenses: expenses.rows, participants: participants.rows, payments: payments.rows };
 }

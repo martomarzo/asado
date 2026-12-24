@@ -38,7 +38,7 @@ export function createGuestApp({ pool, webDir, now = Date.now }) {
   }
 
   const unnamed = (p) => rules().isUnnamed({ nombre: p.name });
-  const header = (a) => ({ name: a.name, event_date: a.event_date, closed: a.closed });
+  const header = (a) => ({ name: a.name, event_date: a.event_date, event_time: a.event_time, place: a.place, closed: a.closed });
 
   async function groupView(db, a) {
     const { rows } = await db.query('select participant_id from invites where asado_id = $1 and claimed', [a.id]);
@@ -53,8 +53,9 @@ export function createGuestApp({ pool, webDir, now = Date.now }) {
     if (!me) throw new Refused(404, 'bad_link');
     let bill = null;
     if (a.closed) {
-      const { share, put, settled, balance } = rules().split(rules().fromRows(a)).people[id];
-      bill = { share, put, settled, balance, heads: me.rsvp === 'no' ? 0 : 1 + me.plus };
+      const { share, put, settled, balance, pay, get } = rules().split(rules().fromRows(a)).people[id];
+      const named = (list) => Array.from(list, (m) => ({ name: a.participants.find((p) => p.id === m.id)?.name || 'Quien organiza', amount: m.amount }));
+      bill = { share, put, settled, balance, heads: me.rsvp === 'no' ? 0 : 1 + me.plus, pay: named(pay), get: named(get) };
     }
     return {
       kind: 'person', asado: header(a), bill,
@@ -104,7 +105,7 @@ export function createGuestApp({ pool, webDir, now = Date.now }) {
       if (rules().isUnnamed({ nombre: name })) throw new Refused(400, 'bad_name');
       const low = name.toLowerCase();
       if (a.participants.some((p) => p.name.trim().toLowerCase() === low)) throw new Refused(409, 'name_exists');
-      const payers = new Set(a.expenses.map((e) => e.paid_by));
+      const payers = new Set([...a.expenses.map((e) => e.paid_by), ...a.payments.flatMap((m) => [m.from_id, m.to_id])]);
       const free = a.participants.find((p) => unnamed(p) && !p.is_host && p.rsvp !== 'no'
         && !p.pagado && !p.paid_amount && !p.plus && !payers.has(p.id) && !invites.has(p.id));
       if (free) {

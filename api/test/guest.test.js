@@ -73,7 +73,7 @@ test('a guest answers and manages only their own gastos', async () => {
   const inv = await party('b', [P('b0', 'Yo', { is_host: true }), P('b1', 'Juan'), P('b2', 'Caro')], { expenses: [{ id: 'be', description: 'Secreto', price: 900, paid_by: 'b2' }] });
   const juan = inv.people.b1.key;
   let r = await as(juan, 'GET', '');
-  assert.deepEqual(r.data, { kind: 'person', asado: { name: 'Asado b', event_date: null, closed: false }, bill: null, me: { name: 'Juan', rsvp: null, come_carne: true, plus: 0, plus_veg: 0 }, expenses: [], going: [] });
+  assert.deepEqual(r.data, { kind: 'person', asado: { name: 'Asado b', event_date: null, event_time: null, place: null, closed: false }, bill: null, me: { name: 'Juan', rsvp: null, come_carne: true, plus: 0, plus_veg: 0 }, expenses: [], going: [] });
   r = await as(juan, 'PUT', '/me', { rsvp: 'yes', come_carne: false, name: 'Hacker', is_host: true });
   assert.deepEqual(r.data.me, { name: 'Juan', rsvp: 'yes', come_carne: false, plus: 0, plus_veg: 0 });
   await as(juan, 'PUT', '/expenses/x1', { description: 'Hielo', price: 1500, paid_by: 'b2' });
@@ -134,8 +134,8 @@ test('closing locks guests and shows each their bill; reopening unlocks', async 
   await saveBack('f', () => ({ closed: true }));
   assert.equal((await own('GET', '/api/asados')).data.find((a) => a.id === 'f').closed, true, 'the list tells which are closed');
   // 3600 between the 3 who came
-  assert.deepEqual((await as(inv.people.f1.key, 'GET', '')).data.bill, { share: 1200, put: 600, settled: 0, balance: 600, heads: 1 });
-  assert.deepEqual((await as(inv.people.f2.key, 'GET', '')).data.bill, { share: 1200, put: 0, settled: 0, balance: 1200, heads: 1 });
+  assert.deepEqual((await as(inv.people.f1.key, 'GET', '')).data.bill, { share: 1200, put: 600, settled: 0, balance: 600, heads: 1, pay: [{ name: 'Yo', amount: 600 }], get: [] });
+  assert.deepEqual((await as(inv.people.f2.key, 'GET', '')).data.bill, { share: 1200, put: 0, settled: 0, balance: 1200, heads: 1, pay: [{ name: 'Yo', amount: 1200 }], get: [] });
   assert.equal((await as(inv.people.f3.key, 'GET', '')).data.bill.balance, 0);
   for (const [m, p, b] of [['PUT', '/me', { rsvp: 'no', come_carne: true }], ['PUT', '/expenses/fy', { price: 5 }], ['DELETE', '/expenses/fx']]) {
     assert.deepEqual((await as(inv.people.f1.key, m, p, b)).data, { error: 'closed' }, m + p);
@@ -170,7 +170,7 @@ test('a guest brings people: they count, pay and take free places', async () => 
   assert.deepEqual((await as(juan, 'GET', '')).data.me.plus, 2);
   assert.deepEqual((await as(inv.people.k2.key, 'GET', '')).data.going, ['Juan +2']);
   await saveBack('k', () => ({ closed: true }));
-  assert.deepEqual((await as(juan, 'GET', '')).data.bill, { share: 3000, put: 0, settled: 0, balance: 3000, heads: 3 });
+  assert.deepEqual((await as(juan, 'GET', '')).data.bill, { share: 3000, put: 0, settled: 0, balance: 3000, heads: 3, pay: [{ name: 'Yo', amount: 3000 }], get: [] });
   await saveBack('k', () => ({ closed: false }));
   await me({ plus: 0 });
   assert.deepEqual((await read('k')).participants.map((p) => [p.name, p.plus, p.plus_veg]), [['Yo', 0, 0], ['Juan', 0, 0], ['Caro', 0, 0], ['Persona 1', 0, 0]]);
@@ -220,6 +220,18 @@ test('phone numbers are kept, and never shown to guests', async () => {
   for (const key of [inv.group, inv.people.j1.key]) assert.ok(!JSON.stringify((await as(key, 'GET', '')).data).includes('549112'));
   await own('PUT', '/api/people/r1', { name: 'Juan', phone: '' });
   assert.equal((await own('GET', '/api/people')).data[0].phone, '');
+});
+
+test('guests see when, where, and who owes them', async () => {
+  await own('POST', '/api/places', { id: 'pl', name: 'Lo de Juan', address: 'Siempreviva 742' });
+  const inv = await party('w', [P('w0', 'Yo', { is_host: true }), P('w1', 'Juan'), P('w2', 'Caro')], { event_date: '2026-10-04', event_time: '13:00', place_id: 'pl', expenses: [{ id: 'we', price: 3000, paid_by: 'w1' }] });
+  for (const key of [inv.group, inv.people.w1.key]) {
+    assert.deepEqual((await as(key, 'GET', '')).data.asado, { name: 'Asado w', event_date: '2026-10-04', event_time: '13:00', place: { name: 'Lo de Juan', address: 'Siempreviva 742' }, closed: false });
+  }
+  await saveBack('w', () => ({ closed: true, payments: [{ from_id: 'w2', to_id: 'w1', amount: 1000 }] }));
+  const { bill } = (await as(inv.people.w1.key, 'GET', '')).data;
+  assert.deepEqual([bill.balance, bill.settled, bill.get, bill.pay], [-1000, -1000, [{ name: 'Yo', amount: 1000 }], []]);
+  assert.equal((await as(inv.people.w2.key, 'GET', '')).data.bill.balance, 0);
 });
 
 test('a wrong PUBLIC_URL turns invites off instead of breaking the app', () => {
