@@ -61,21 +61,18 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 [data-view="app"] .app { display: block; }
 .login h1, .offline h1 { font: 400 34px/1.1 "Alfa Slab One", Rockwell, serif; margin-bottom: 12px; }
 .login .btn, .offline .btn { width: 100%; margin-top: 12px; }
-[data-mode="local"] .server-only, [data-mode="local"] #asado-select { display: none; }
-[data-mode="server"] #local-title { display: none; }
+[data-mode="local"] .server-only { display: none; }
+.sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 
 /* Top bar */
 .top { background: var(--head); color: var(--head-text); padding-top: env(safe-area-inset-top); }
-.top-in { max-width: 640px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 8px; }
-.top select { flex: 0 1 auto; width: auto; background: transparent; color: inherit; border-color: transparent; padding: 0 4px; font-weight: 600; font-size: 17px; text-overflow: ellipsis; }
-.top option { background: var(--surface); color: var(--text); }
 /* Asados, people and places are managed apart from each other */
-.sections { max-width: 640px; margin: 0 auto; padding: 0 10px; display: flex; }
+.sections { max-width: 760px; margin: 0 auto; padding: 0 10px; display: flex; }
 .sections button { min-height: 44px; padding: 0 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font-size: 15px; font-weight: 600; opacity: .8; }
 .sections [aria-current="page"] { border-color: currentColor; opacity: 1; }
 .app > .page { display: none; }
 [data-section="asado"] #s-asado, [data-section="personas"] #s-personas, [data-section="lugares"] #s-lugares { display: block; }
-body:not([data-section="asado"]) .top-in, body:not([data-section="asado"]) .tabs { display: none; }
+body:not([data-section="asado"]) .event, body:not([data-section="asado"]) .tabs { display: none; }
 #s-personas .hint, #s-lugares .hint { margin: 6px 0 16px; }
 #roster-list, #place-list { margin-top: 12px; }
 #roster-q { margin-top: 12px; }
@@ -93,11 +90,42 @@ body:not([data-section="asado"]) .top-in, body:not([data-section="asado"]) .tabs
 .icon { min-width: 44px; min-height: 44px; border: 0; border-radius: 8px; background: none; color: inherit; font-weight: 600; flex: none; }
 .icon { font-size: 20px; }
 .top button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
-#status { margin-left: auto; font-size: 13px; text-align: right; line-height: 1.2; }
-#status[data-kind="error"] { font-weight: 700; text-decoration: underline; }
 
-/* On phones the asado name needs the room: only show the status when it matters. */
-@media (max-width: 699px) { #status[data-kind="saved"] { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; } }
+
+/* The open asado: a card. Phones have the buttons below, wider screens at the side. */
+.event {
+  max-width: 728px; margin: 16px 16px 0; padding: 14px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+#event-name { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 0; border: 0; background: none; font-size: 19px; font-weight: 700; line-height: 1.2; text-align: left; overflow-wrap: anywhere; position: relative; }
+#event-name:disabled { cursor: default; }
+#event-name::after { content: ""; position: absolute; inset: -8px 0; }      /* a taller area to tap */
+#event-when { color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+#status { font-size: 13px; line-height: 1.35; color: var(--muted); }
+#status[data-kind="error"] { color: var(--bad); font-weight: 700; }
+.event-acts { grid-column: 1 / -1; display: flex; gap: 8px; }
+.event-acts .btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; font-size: 15px; }
+.event-acts .btn:hover, #asado-list .row:hover { border-color: var(--accent); }
+.event-acts .wide-only { display: none; }
+.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.day { display: block; flex: none; width: 54px; border-radius: 10px; overflow: hidden; text-align: center; background: var(--text); color: var(--bg); }
+.day span { display: block; background: var(--accent); color: var(--on); font-size: 13px; font-weight: 700; line-height: 20px; text-transform: capitalize; }
+.day b { display: block; font: 400 24px/34px "Alfa Slab One", Rockwell, serif; }
+.day.past span { background: var(--muted); color: var(--bg); }
+#asado-list { margin-top: 8px; }
+#asado-list h3 { margin-top: 22px; color: var(--muted); }
+#asado-list .grow { font-weight: 600; }
+#asado-list [aria-current] .ico { color: var(--accent); }
+/* On phones only show the status when it matters. */
+@media (max-width: 699px) { #status:not([data-kind="error"]) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; } }
+@media (min-width: 700px) {
+  .event { grid-template-columns: auto 1fr auto; margin-top: 20px; padding: 16px; gap: 16px; }
+  .event-acts { grid-column: auto; }
+  .event-acts .btn { flex: none; }
+  .event-acts .wide-only { display: flex; }
+  #event-name > .ico:last-of-type { display: none; }      /* "Cambiar" is there instead */
+  #event-name { font-size: 21px; }
+}
 
 /* Steps: a bottom bar on phones, under the header on wider screens */
 .tabs {
@@ -107,13 +135,16 @@ body:not([data-section="asado"]) .top-in, body:not([data-section="asado"]) .tabs
 .tabs button { min-height: 62px; border: 0; border-top: 3px solid transparent; background: none; color: var(--muted); font-weight: 600; line-height: 1.25; padding: 4px; }
 .tabs span { display: block; font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs [aria-current="step"] { color: var(--accent); border-color: var(--accent); }
-.page { max-width: 640px; margin: 0 auto; padding: 20px 16px calc(92px + env(safe-area-inset-bottom)); }
+.page { max-width: 760px; margin: 0 auto; padding: 20px 16px calc(92px + env(safe-area-inset-bottom)); }
 .page > section { display: none; }
 .page > section.on { display: block; }
 @media (min-width: 700px) {
-  .tabs { position: static; max-width: 640px; margin: 12px auto 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; padding: 0; }
+  .tabs { position: static; max-width: 728px; margin: 12px 16px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; padding: 0; }
   .page { padding-bottom: 48px; }
 }
+
+@media (min-width: 760px) { .event, .tabs { margin-inline: auto; } }
+@media (max-width: 340px) { .sum b { font-size: 29px; } }
 
 /* Headcount */
 .count { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; text-align: center; margin: 12px 0; }
@@ -153,10 +184,6 @@ button.row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent)
 .page h2 { margin: 28px 0 8px; }
 #cobrar-body h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 0; }
 #cobrar-body h2 small { white-space: nowrap; }
-.when-line { display: block; width: 100%; min-height: 44px; margin: -8px 0 10px; padding: 4px 0; border: 0; background: none; text-align: left; line-height: 1.4; }
-.when-line:empty { display: none; }
-.when-line span { display: block; }
-.when-line .add { color: var(--accent); font-weight: 600; font-size: 15px; }
 #gente-top .chips + .sum { margin-top: 14px; }
 .empty { padding: 24px 0; text-align: center; color: var(--muted); }
 .next { margin-top: 22px; }

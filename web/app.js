@@ -370,7 +370,6 @@
   // Redraws everything.
   function render() {
     renderHeader();
-    renderWhen();
     renderNumbers();
     renderNames();
     showInvites();
@@ -384,31 +383,46 @@
     renderCobrar(s);
   }
 
-  function dayLabel(iso) {
-    if (!iso) return '';
-    const [y, m, d] = iso.split('-').map(Number);
-    return d + '/' + m + (y === new Date().getFullYear() ? '' : '/' + y);
+  // A calendar page, and the rest in words: "Jueves, 13:00 · Lo de Juan".
+  function dayTile(a) {
+    const [, m, d] = a.event_date ? a.event_date.split('-').map(Number) : [];
+    return `<span class="day ${a.closed ? 'past' : ''}" aria-hidden="true"><span>${m ? MONTHS[m - 1].slice(0, 3) : 'fecha'}</span><b>${d || '?'}</b></span>`;
   }
+  // Read aloud instead of the calendar page.
+  const spokenDay = (a) => (a.event_date ? `<span class="sr">${esc(L.longDate(a.event_date))}. </span>` : '');
+  function whenLine(a, missing = false) {
+    const place = places.find((x) => x.id === a.place_id);
+    // The year only when the day and month could be mistaken for a nearer one.
+    const far = a.event_date && Math.abs(new Date(a.event_date) - Date.now()) > 300 * 86400000;
+    const day = !a.event_date ? '' : L.longDate(a.event_date).split(' ')[0] + (far ? ' (' + a.event_date.slice(0, 4) + ')' : '');
+    const lacks = missing ? [!a.event_date && 'fecha', !a.event_time && 'hora', !place && 'lugar'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' y $1') : '';
+    const text = [[day, a.event_time].filter(Boolean).join(', ') || (missing ? '' : 'sin fecha'), place && place.name, lacks && 'falta ' + lacks].filter(Boolean).join(' · ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  const ICONS = { down: 'M6 9l6 6 6-6', check: 'M5 12l5 5 9-10', lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z' };
+  const icon = (name) => `<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${ICONS[name]}"></path></svg>`;
+
   function renderHeader() {
-    if (mode === 'local') return;
+    if (mode === 'local') {
+      patch($('event-name'), 'Asado en este navegador');
+      $('event-name').disabled = true;
+      return;
+    }
     const item = asados.find((a) => a.id === doc.id);
-    const now = { id: doc.id, name: doc.meta.name, event_date: doc.meta.event_date, closed: !!doc.meta.closed };
+    const now = { id: doc.id, name: doc.meta.name, event_date: doc.meta.event_date, event_time: doc.meta.event_time, place_id: doc.meta.place_id, closed: !!doc.meta.closed };
     if (item) Object.assign(item, now); else asados.unshift(now);
     asados = L.sortAsados(asados);
-    store.set(LIST_KEY, JSON.stringify(asados.map(({ id, name, event_date, closed }) => ({ id, name, event_date, closed }))));
-    const options = (closed) => asados.filter((a) => !!a.closed === closed).map((a) => `<option value="${esc(a.id)}" ${a.id === doc.id ? 'selected' : ''}>${
-      esc((closed ? '🔒 ' : '') + a.name + (a.event_date ? ' · ' + dayLabel(a.event_date) : ''))}</option>`).join('');
-    const done = options(true);
-    patch($('asado-select'), options(false) + (done && `<optgroup label="Cerrados">${done}</optgroup>`));
+    store.set(LIST_KEY, JSON.stringify(asados.map(({ id, name, event_date, event_time, place_id, closed }) => ({ id, name, event_date, event_time, place_id, closed }))));
+    patch($('event-day'), dayTile(now));
+    patch($('event-name'), `<span>${esc(now.name)}</span>${now.closed ? icon('lock') + '<span class="sr">, cerrado</span>' : ''}${icon('down')}<span class="sr">, ver todos los asados</span>`);
+    patch($('event-when'), spokenDay(now) + esc(whenLine(now, !now.closed)));
+    if ($('d-list').open) renderAsados();
   }
-
-  // When and where, on top of Gente. Tapping it edits them.
-  function renderWhen() {
-    const m = doc.meta, where = placeOf(doc);
-    const said = [m.event_date && L.longDate(m.event_date), m.event_time, where && where.name].filter(Boolean);
-    const missing = [!m.event_date && 'fecha', !m.event_time && 'hora', !where && 'lugar'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' y $1');
-    patch($('gente-when'), `<button class="when-line" id="when-edit" data-do="asado-edit">${said.length ? `<span>${esc(said.join(' · '))}</span>` : ''}${
-      missing && !m.closed ? `<span class="add">Agregar ${missing}</span>` : ''}</button>`);
+  function renderAsados() {
+    const rows = (closed) => asados.filter((a) => !!a.closed === closed).map((a) => `<button class="row" id="al-${esc(a.id)}" data-do="asado-open" data-id="${esc(a.id)}" ${a.id === doc.id ? 'aria-current="true"' : ''}>
+      ${dayTile(a)}<span class="grow">${esc(a.name)}<small>${spokenDay(a)}${esc(whenLine(a))}</small></span>${a.id === doc.id ? icon('check') : closed ? icon('lock') : ''}</button>`).join('');
+    const done = rows(true);
+    patch($('asado-list'), rows(false) + (done && `<h3 id="al-done">Cerrados</h3>${done}`));
   }
 
   function renderTabs(s) {
@@ -709,7 +723,7 @@
     places.sort((a, b) => a.name.localeCompare(b.name, 'es'));
     store.set(PLACES_KEY, JSON.stringify(places));
     renderPlaces();
-    if (doc) { renderWhen(); showInvites(); }
+    if (doc) { renderHeader(); showInvites(); }
   }
   function renderPlaces() {
     patch($('place-list'), places.map((x) => `<button class="row" id="lw-${esc(x.id)}" data-do="place" data-id="${esc(x.id)}">
@@ -1253,7 +1267,18 @@
       location.reload();
     },
 
-    'asado-new': () => openAsadoDialog(true),
+    // Shown right away with what is known here, then with what other devices added.
+    'asado-list': async () => {
+      renderAsados();
+      open('d-list');
+      try { asados = await api('GET', '/api/asados'); } catch (e) { return; }
+      if (doc) renderHeader();
+    },
+    'asado-open': async (d) => {
+      close('d-list');
+      if (d.id !== doc.id) { await openAsado(d.id); window.scrollTo(0, 0); }
+    },
+    'asado-new': () => { if ($('d-list').open) close('d-list'); openAsadoDialog(true); },
     'asado-edit': () => openAsadoDialog(false),
     'asado-delete': async () => {
       const d = doc;
@@ -1300,7 +1325,6 @@
   };
 
   const changes = {
-    'switch-asado': async (d, el) => { if (!(await openAsado(el.value)) && doc) renderHeader(); },
     grams: (d, el) => grams(parseInt(el.value, 10)),
     'asado-place': (d, el) => {
       if (el.value !== '+') { placeBefore = el.value; return; }

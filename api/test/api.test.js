@@ -118,6 +118,8 @@ test('an asado round-trips', async () => {
   };
   assert.deepEqual((await save('rt', body)).data, { ok: true, version: 1 });
   assert.deepEqual((await call('GET', '/api/asados/rt')).data, { id: 'rt', version: 1, ...body, place: { name: 'Lo de Juan', address: 'Siempreviva 742' } });
+  const listed = (await call('GET', '/api/asados')).data.find((a) => a.id === 'rt');
+  assert.deepEqual([listed.event_date, listed.event_time, listed.place_id], ['2026-10-04', '13:30', 'casa']);
   // An older page doesn't send the time, the place or the payments: they stay.
   await save('rt', { version: 1 });
   let a = (await call('GET', '/api/asados/rt')).data;

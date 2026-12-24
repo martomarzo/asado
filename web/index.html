@@ -41,13 +41,6 @@
 
 <div class="app">
   <header class="top">
-    <div class="top-in">
-      <select id="asado-select" aria-label="Elegir asado" data-change="switch-asado"></select>
-      <strong id="local-title">Asado en este navegador</strong>
-      <button class="icon server-only" data-do="asado-new" aria-label="Nuevo asado" title="Nuevo asado">+</button>
-      <button class="icon server-only" data-do="asado-edit" aria-label="Editar asado: nombre, fecha, hora, lugar, borrar" title="Editar asado">✎</button>
-      <span id="status" role="status"></span>
-    </div>
     <nav class="sections" aria-label="Secciones">
       <button class="server-only" data-do="section" data-section="asado" aria-current="page">Asados</button>
       <button class="server-only" data-do="section" data-section="personas">Personas</button>
@@ -56,11 +49,25 @@
     </nav>
   </header>
 
+  <!-- The open asado. Tapping its name lists the others; wider screens also have "Cambiar". -->
+  <section class="event" aria-label="Asado abierto">
+    <div id="event-day"></div>
+    <div class="event-text">
+      <button id="event-name" data-do="asado-list" aria-haspopup="dialog"></button>
+      <p id="event-when"></p>
+      <p id="status" role="status"></p>
+    </div>
+    <div class="event-acts server-only">
+      <button class="btn" data-do="asado-edit"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>Editar</button>
+      <button class="btn wide-only" data-do="asado-list" aria-haspopup="dialog"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>Cambiar</button>
+      <button class="btn" data-do="asado-new"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nuevo</button>
+    </div>
+  </section>
+
   <nav class="tabs" aria-label="Pasos" id="tabs"></nav>
 
   <main class="page" id="s-asado">
     <section id="p-gente" aria-labelledby="h-gente">
-      <div class="server-only" id="gente-when"></div>
       <h1 id="h-gente">¿Cuántos son?</h1>
       <div id="gente-top"></div>
       <h2>Quiénes</h2>
@@ -128,6 +135,13 @@
     <button class="btn" data-do="logout">Cerrar sesión en este dispositivo</button>
   </section>
   <div class="actions"><button class="btn primary push" data-do="close">Listo</button></div>
+</dialog>
+
+<dialog id="d-list" aria-labelledby="t-list">
+  <h2 id="t-list">Mis asados</h2>
+  <button class="btn primary wide" data-do="asado-new">Nuevo asado</button>
+  <div id="asado-list"></div>
+  <div class="actions"><button class="btn push" data-do="close">Cancelar</button></div>
 </dialog>
 
 <dialog id="d-asado" aria-labelledby="t-asado">

@@ -17,7 +17,6 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 - The list shows who is coming: ✓ Viene, Sin responder or No viene, with carne in small text.
 - Tapping someone opens everything about them: name, Viene / No viene, whether they eat
   meat, who they bring, their WhatsApp number and invite, remove.
-- Date, start time and place show on top; tapping them edits them.
 - **"Vincular con mis personas"** (in that window) ties a name to a saved person, likely matches first.
   The saved name and number come along; carne too, unless they already answered. The link is
   kept with each asado (`asado_participants.person_id`), closed ones included, so attendance
@@ -58,7 +57,9 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
   written by hand. Editing a place updates every asado that uses it.
 
 ### General
-- Several asados, listed by date, soonest first; closed ones apart at the bottom with a 🔒. Three styles in Ajustes: Brasas (default), Mantel, Malbec.
+- The open asado is a card on top: date, name, time, place and what is missing, with Editar and
+  Nuevo. Tapping its name (or Cambiar, on wide screens) lists all of them.
+- Several asados, listed by date, soonest first; closed ones apart at the bottom with a lock. Three styles in Ajustes: Brasas (default), Mantel, Malbec.
 - One password per device.
 - Installable on a phone: own icon, no address bar, and it updates itself when you come back.
 - Changes made without signal are kept on the device, retried, and combined with changes from
@@ -108,7 +109,6 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 
 ## Still open
 
-- Top bar redesign: three options were drawn on 2026-12-24, waiting for a choice.
 - Not tried yet on real devices: sending with the real WhatsApp app, and the installed app on
   a phone. Both were only tested in a desktop browser.
 - Not confirmed on the live app (it needs the password): that a saved "+1" and a link to a saved

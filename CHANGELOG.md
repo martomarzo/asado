@@ -4,6 +4,9 @@ What changed for people using the Asado calculator, newest first.
 
 ## 2026-12-24
 
+- **New top of the screen.** The open asado is now a card with its date, name, time and place,
+  and it tells you what is still missing. Tap the name to see all your asados and switch, or
+  start a new one. On a computer, everything is in one row, with Editar, Cambiar and Nuevo.
 - **Personas is easier to scan.** Colored tags show who eats meat and who doesn't, and a dashed
   one shows who has no number. Filter by any of them, and search by name or number.
 - **No more duplicates.** A name you already have is recognised even without accents or capitals,
