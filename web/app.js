@@ -1148,7 +1148,31 @@
     // Best effort; the copy on this device is retried next time in any case.
     api('PUT', asadoPath(doc.id), toApi(doc), { keepalive: true }).catch(() => {});
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  // The installed app has no reload button and can stay open for days, so coming back to it
+  // also loads a newer version of the page. Never in the middle of typing or with changes
+  // the server doesn't have yet.
+  let loadedFiles = null;
+  async function filesNow() {
+    const tags = await Promise.all(['/', '/app.js', '/logic.js', '/styles.css'].map(async (f) => {
+      const r = await fetch(f, { method: 'HEAD', cache: 'no-store' });
+      if (!r.ok || !r.headers.get('etag')) throw new Error('unknown');
+      return r.headers.get('etag');
+    }));
+    return tags.join();
+  }
+  async function updateApp() {
+    if (mode !== 'server') return;
+    const now = await filesNow().catch(() => null);
+    if (!now) return;
+    if (!loadedFiles) { loadedFiles = now; return; }
+    const busy = (doc && (doc.dirty || doc.pushing)) || document.querySelector('dialog[open]') || /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
+    if (now !== loadedFiles && !busy) location.reload();
+  }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    await refresh();
+    updateApp();
+  });
   // While the app is open, guests' answers show up on their own.
   setInterval(() => { if (document.visibilityState === 'visible' && doc && !doc.dirty) refresh(); }, 30000);
   window.addEventListener('online', async () => {
@@ -1205,5 +1229,5 @@
     pushOthers();
   }
 
-  boot();
+  boot().then(updateApp);
 })();

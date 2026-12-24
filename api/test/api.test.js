@@ -67,6 +67,20 @@ test('cookie and headers are locked down', async () => {
   assert.match(page.headers.get('content-security-policy'), /script-src 'self'(;|$)/);
 });
 
+test('the app can be installed on a phone', async () => {
+  const page = await raw('GET', '/');
+  assert.match(page.headers.get('content-security-policy'), /manifest-src 'self'/);
+  const r = await raw('GET', '/app.webmanifest');
+  assert.match(r.headers.get('content-type'), /application\/manifest\+json/);
+  const m = await r.json();
+  assert.equal(m.display, 'standalone');
+  for (const src of [...m.icons.map((i) => i.src), 'icons/apple.png']) {
+    const icon = await raw('GET', '/' + src);
+    assert.equal(icon.status, 200, src);
+    assert.equal(icon.headers.get('content-type'), 'image/png', src);
+  }
+});
+
 test('other sites cannot change anything', async () => {
   await create('csrf');
   for (const h of [{ origin: 'http://evil.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { origin: 'null' }]) {

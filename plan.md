@@ -72,6 +72,8 @@ in `api/test`), `app.js` (screen, storage, syncing).
   shows the difference. "Soy yo" (`is_host`) marks the organizer, who fronted every
   gasto without a payer.
 - **Themes:** Brasas (default), Mantel, Malbec; chosen in Ajustes, kept per device.
+- **Installable:** `app.webmanifest` and `icons/`. No service worker, so it needs a connection
+  to open. When the user comes back to it, it reloads if the server has newer files.
 - Opened as a local file, the app works without a server in that browser.
 
 ## Live deployment

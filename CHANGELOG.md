@@ -15,6 +15,8 @@ What changed for people using the Asado calculator, newest first.
   counts in their favour.
 - **Cerrar asado**, in Cobrar: guests can no longer change anything and each one sees how much
   they owe or get back. You can send everyone their amount by WhatsApp, and reopen it.
+- **Install it on your phone**: from the browser's menu, "Add to Home screen". It opens from
+  its own icon, without the address bar, and picks up new versions on its own.
 - You can change a link at any time; the old one stops working.
 - Invite links open from anywhere, without Tailscale. Your own app is still private.
 
