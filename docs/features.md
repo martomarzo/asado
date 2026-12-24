@@ -95,6 +95,12 @@ run, in [`plan.md`](../plan.md) and [`api/README.md`](../api/README.md).
 
 - Not tried yet on real devices: sending with the real WhatsApp app, and the installed app on
   a phone. Both were only tested in a desktop browser.
+- Not confirmed on the live app (it needs the password): that a saved "+1" and a link to a saved
+  person are still there after reopening it. Both work with test data.
+- Next idea: count attendance per person. The links to saved people are already stored with
+  each asado; there is no screen for it yet. People who come as a "+1" can't be counted.
+- If someone on the list also joins with another name from the group link, they appear twice and
+  one has to be deleted by hand.
 - Change `API_TOKEN`: older versions exposed it to anyone who could open the page.
 - Limit database access in `pg_hba.conf` to the Docker machine.
 - Make the repository private (the server will then need a deploy key).
